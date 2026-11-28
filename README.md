@@ -1,15 +1,15 @@
-# STILL Beta 0.7b
+# STILL Beta 0.7d
 
 Upload the contents of this folder into the root of the GitHub Pages repository, replacing the existing files.
 
-## Beta 0.7b musical engine refinements
-- Triad chord tones are strongly favoured and receive longer note durations.
-- Chord extensions receive medium durations; passing notes are shorter.
-- Longer chord-tone notes remain common at maximum density.
-- Maximum density increases activity without turning the melody into a stream of short notes.
-- At each chord change, an existing melody line resolves to the nearest available triad tone in its one-octave register.
-- Phrase endings favour sustained triad tones.
-- Existing controls, presets, instrument choices, reverb and PWA structure are retained.
+## Beta 0.7d changes
+- Replaces the continuous major/minor gravity slider with a clear Major / Minor selector. Tonality changes are applied at the next chord change.
+- Adds independent chord and melody instrument selectors (piano, violin, harp and steel-string guitar). These are distinct synthesized approximations for now; SoundFont samples are planned for a later version.
+- Moves the chord voicing down one octave.
+- Adds independent chord, melody and pink-noise volume sliders. There is no master slider; use the device volume for overall loudness.
+- Adds occasional stepwise non-chord passing tones, with no consecutive passing tones. Passing tones are adjacent by one scale degree to either the previous note or the intended next note.
+- Uses discrete 0.25-second duration choices with subtle timing variation. Chord-tone durations scale from 1–2 seconds at maximum density to 4–8 seconds at minimum density. Passing tones remain 0.25–1 second at all density settings.
+- Preserves the existing progression engine, presets, reverb, offline PWA structure and saved settings. Existing 0.7 settings are migrated where possible.
 
 ## Notes
-This remains a synthesized native Web Audio prototype. It does not yet use SoundFont samples. Audio needs listening tests on a real device.
+This remains a synthesized native Web Audio prototype. It does not yet use SoundFont samples. The instrument selectors change the current synthesized timbres and are intended to be connected to the SoundFont engine in a later beta. Audio needs listening tests on a real device.
