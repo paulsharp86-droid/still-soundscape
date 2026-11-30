@@ -1,8 +1,8 @@
-# STILL Beta 0.7e
+# STILL Beta 0.7f
 
 Upload the contents of this folder into the root of the GitHub Pages repository, replacing the existing files.
 
-## Beta 0.7e changes
+## Beta 0.7f changes
 - Replaces the continuous major/minor gravity slider with a clear Major / Minor selector. Tonality changes are applied at the next chord change.
 - Adds independent chord and melody instrument selectors (piano, violin, harp and steel-string guitar). These are distinct synthesized approximations for now; SoundFont samples are planned for a later version.
 - Moves the chord voicing down one octave.
