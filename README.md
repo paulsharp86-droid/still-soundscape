@@ -1,8 +1,8 @@
-# STILL Beta 0.7h
+# STILL Beta 0.7i
 
 Upload the contents of this folder into the root of the GitHub Pages repository, replacing the existing files.
 
-## Beta 0.7h changes
+## Beta 0.7i changes
 - Prevents the same actual MIDI pitch from recurring within the previous four melody notes, including chord-change resolutions.
 - Gives passing tones a modestly higher chance of appearing while preserving the existing neighbour rule: each passing tone is one scale degree from either the previous note or the intended next note, with a 50/50 anchor choice.
 - Prevents consecutive passing tones. If recent-pitch history blocks a passing tone, the melody selects a fresh chord tone; a fresh scale tone is a final fallback to keep the line moving.
