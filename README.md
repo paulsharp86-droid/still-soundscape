@@ -1,10 +1,17 @@
-# STILL Beta 0.7k
+# STILL Beta 0.7l
 
-Upload all five files in this folder into the root of the GitHub Pages repository, replacing the existing files. Keep 0.7j as a rollback. Refresh after deployment (an installed PWA may need to be closed and reopened).
+Upload all five files in this folder into the root of the GitHub Pages repository, replacing the existing files. Keep 0.7k as a rollback. Refresh after deployment (an installed PWA may need to be closed and reopened).
+
+## New in 0.7l — continuous chord voice leading
+- The complete chord voicing is selected against the immediately preceding sounding voicing, retaining shared pitch classes at the exact same MIDI note. All original chord pitch classes, including extensions, are preserved.
+- Each common note has its own sustained audio voice: there is no retrigger, release or volume reset when that pitch continues into the next chord. Only departing pitches are released and arriving pitches are attacked. When the chord instrument changes, old and new timbres crossfade at the chord boundary.
+- Remaining voices favour small moves, natural inversions, restrained spacing and comfortable placement. The chord register is bounded to MIDI 45–67 (A2–G4), with a preference for the central register; this prevents the accumulated octave drift in earlier builds. Individual voicings can therefore sound different even though the harmonic progression stays identical.
+- Same 14–18.67-second chord changes, chord timbres, 4.2-second attack, 0.7-second overlap, 5.2-second release setting, reverb and mix. No new UI controls, and no changes to the melody rules or motif development yet.
+- Persistent chord voices are cleaned up after release or when playback stops. Updated version text and service worker cache name.
 
 ## New in 0.7k
 - Chord-tone pitch-class memory is separate from the last three MIDI pitches. The two most recently played melodic chord-tone classes are disfavoured across octaves, including during chord changes. Passing-tone choices also look ahead toward less recently used chord tones. This is a soft preference to preserve voice continuity, exact alternation and valid motif starts.
-- Chords change every 14–18.67 seconds (previously 21–28). Chord attack, overlap, release, timbre, progression and reverb are otherwise unchanged.
+- Chords change every 14–18.67 seconds (previously 21–28). Chord attack, overlap, release, timbre, progression and reverb are unchanged in 0.7l; common pitches now stay sustained.
 - Normal melodic range remains the same; the existing guard band is widened by one semitone at each edge (from four to five) where needed to escape oscillation without a larger melodic jump. The score strongly favours returning to the normal range; escape notes can occur more often than in 0.7j.
 
 ## Preserved melody and mix
@@ -18,7 +25,9 @@ Upload all five files in this folder into the root of the GitHub Pages repositor
 - Same presets, independent instruments, volume controls, tonality controls and storage keys. Updated service worker cache name.
 
 ## Verification
-JavaScript syntax and ZIP integrity passed. In a paired comparison of 200 fixed 16-note opening phrases per version (both tonalities and scale modes, maximum density, held opening harmony), the proportion of chord tones repeating the chord tone two chord-tone events earlier fell from 73.25% (879/1200) to 27.25% (327/1200). All jumps in this isolated opening test were four semitones or smaller. The additional guard-band notes are a musical trade-off.
-A further 7,200 melody events simulated with changing chords, both tonalities, both scale modes and three density levels had zero role alternation or three-note MIDI memory violations and correctly maintained the separate chord-tone history. 86 sequence starts were validated for exact adjacent scale-degree transposition. Larger intervals remain possible when note constraints conflict, as in 0.7j.
+- 1,980 paired simulated chord transitions with identical harmonic choices and timing, including tonality changes: all 3,243 shared pitch classes remained at the same MIDI pitch (versus 1,191 in 0.7k). All new voicings stayed inside MIDI 45–67 and preserved every chord pitch class.
+- 7,200 paired melody events with both tonalities, both scale modes and three density levels: identical note pitches, roles, durations and expressive levels to 0.7k under the same random stream. Zero alternation or three-note MIDI memory violations. All 75 sequence starts passed the adjacent-degree check.
+- Mocked Web Audio test verified sustained oscillator and gain identity, departing voice release timing, node cleanup and crossfading when an instrument changes.
+- JavaScript syntax and ZIP integrity passed.
 
-This is a synthesized native Web Audio prototype, not the SoundFont stage. Live audio playback and perceived naturalness still need listening tests on the target device.
+This is a synthesized native Web Audio prototype, not the SoundFont stage. The automated tests are not a listening test; actual chord balance and naturalness need to be assessed on the target device.
