@@ -12,7 +12,7 @@
 <section class="panel"><div class="head"><span class="label">Chord volume</span><span id="chordV" class="value">100%</span></div><input id="chordLevel" type="range" min="0" max="100" value="100"><div class="scale"><span>OFF</span><span>FULL</span></div></section>
 <section class="panel"><div class="head"><span class="label">Melody volume</span><span id="melodyV" class="value">55%</span></div><input id="melodyLevel" type="range" min="0" max="100" value="55"><div class="scale"><span>OFF</span><span>FULL</span></div></section>
 <section class="panel noisePanel"><div class="head"><span class="label">Pink noise</span><span id="noiseV" class="value">6%</span></div><input id="noise" type="range" min="0" max="100" value="6"><div class="scale"><span>OFF</span><span>SUBTLE</span><span>SOFT BED</span></div></section>
-<div class="buttons"><button id="play" class="btn">▶ BEGIN SOUNDSCAPE</button><button id="reset" class="btn secondary">RESET</button></div><div id="msg" class="msg">Beta 0.7m · melodic memory and motif recall</div><div class="installTip" id="installTip">For installation: open Chrome menu → Add to Home screen / Install app.</div><div class="foot">GENERATIVE · NON-REPEATING · NO BEAT</div></main>
+<div class="buttons"><button id="play" class="btn">▶ BEGIN SOUNDSCAPE</button><button id="reset" class="btn secondary">RESET</button></div><div id="msg" class="msg">Beta 0.7n · motif development and parallel harmony</div><div class="installTip" id="installTip">For installation: open Chrome menu → Add to Home screen / Install app.</div><div class="foot">GENERATIVE · NON-REPEATING · NO BEAT</div></main>
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
@@ -264,6 +264,23 @@ function neighbours(a,b,classes){
  return x!==null&&y!==null&&Math.abs(x-y)===1;
 }
 let pendingNeighbour=false,chordResolutionPending=false,phraseSerial=0,melodyScaleKey=null,sequenceClasses=null;
+// One decision per motif opportunity, not per note. The upper part never enters
+// the lead pitch/role history, and its diatonic interval stays fixed for the phrase.
+const PARALLEL_LEVEL=.45,PARALLEL_STEPS=[2,4,7];
+let sequenceKind='plain',pendingSequenceChoice=null,exactWait=0,parallelEpisode=null,parallelSerial=0,nextChordAt=Infinity;
+function beginParallel(source){
+ parallelEpisode={source,id:++parallelSerial,steps:PARALLEL_STEPS[Math.floor(Math.random()*3)],count:0};
+}
+function applyParallel(note){
+ const e=parallelEpisode;
+ if(!e)return note;
+ e.count++;
+ const upper=pitchOf(degreeOf(note.pitch,SCALE)+e.steps,SCALE);
+ const result={...note,parallelPitch:upper,parallelSteps:e.steps,parallelId:e.id,parallelIndex:e.count-1,parallelSource:e.source};
+ const ongoing=e.source==='recall'?!!activeRecall:sequenceEvents.length>0;
+ if(!ongoing&&e.count>=3)parallelEpisode=null;
+ return result;
+}
 function beginDirectionalPhrase(start,notes){
  const count=notes.length;
  const i=Math.max(0,notes.indexOf(start));
@@ -276,11 +293,11 @@ function beginDirectionalPhrase(start,notes){
 function checkScaleChange(){
  const key=(minorMode()?'minor':'major')+'-'+$('scaleMode').value;
  if(key===melodyScaleKey)return;
- melodyScaleKey=key;phrase=null;recentMelodyEvents=[];clearSequence(false);resetMotifMemory(false);
+ melodyScaleKey=key;phrase=null;recentMelodyEvents=[];parallelEpisode=null;clearSequence(false);resetMotifMemory(false);
  pendingNeighbour=false;
 }
 function clearSequence(resetCountdown=true){
- sequenceEvents=[];sequenceIndex=0;sequenceStartDegree=null;sequenceSourceDegree=null;sequenceClasses=null;
+ sequenceEvents=[];sequenceIndex=0;sequenceStartDegree=null;sequenceSourceDegree=null;sequenceClasses=null;sequenceKind='plain';pendingSequenceChoice=null;exactWait=0;
  if(resetCountdown){motifCountdown=20+Math.floor(Math.random()*13);recentMelodyEvents=[];}
 }
 // Every candidate is classified against the entire actual chord (including colours).
@@ -374,7 +391,68 @@ function melodyExpression(note){
  const contour=.94+.10*Math.sin(Math.PI*phase);
  return .9*contour*(note.role==='passing'?.90:1)*(.98+Math.random()*.04);
 }
+// A verbatim repeat gets only the exceptions necessary to cross its boundary.
+// Pitches already played in the repeat itself are never exempt from memory.
+function exactCandidate(event,index,prev,history,need,expected){
+ const role=pitchRole(event.pitch);
+ if(index>0&&role!==expected)return null;
+ if(event.pitch===prev)return null;
+ // At indices 0..2 the only exempt pitches came from the original phrase.
+ // Protect any notes already played during this repetition.
+ const memoryException=index<3&&history.includes(event.pitch)&&!history.slice(history.length-index).includes(event.pitch);
+ if(history.includes(event.pitch)&&!memoryException)return null;
+ const h=memoryException?history.filter(p=>p!==event.pitch):history;
+ const c=melodyCandidates(role,prev,h,need).find(x=>x.pitch===event.pitch&&x.stepOK&&x.neighborOK);
+ if(!c||(need&&!c.fromPrevious))return null;
+ return {...c,repeatMemoryException:memoryException,repeatRoleException:role!==expected};
+}
+function exactPlan(events,index=0){
+ let prev=lastPitch,history=recentMelodyPitches.slice(),need=pendingNeighbour,role=wantedRole(),first=null,last=null,beforeLast=null;
+ for(let i=index;i<events.length;i++){
+   const note=exactCandidate(events[i],i,prev,history,need,role);
+   if(!note)return null;
+   if(!first)first=note;
+   last=note;beforeLast=history.slice();
+   history=[...history,note.pitch].slice(-3);prev=note.pitch;
+   need=note.role==='passing'&&!note.fromPrevious;
+   role=note.role==='chord'?'passing':'chord';
+ }
+ return last&&viablePath(last,beforeLast,5)?first:null;
+}
+// Don't start a verbatim repeat just before a scheduled chord change. A
+// changed harmony may invalidate an otherwise exact phrase. Only onsets up
+// to the last note need to fit; that last note can ring over the next chord.
+function repeatFitsBeforeChord(motif,leadDuration){
+ if(!ctx)return true;
+ const ds=1+3*(1-mix('density'));
+ let needed=leadDuration+.15;
+ for(const event of motif.slice(0,-1)){
+   const role=pitchRole(event.pitch),lo=role==='passing'?.5:1.5*ds,hi=role==='passing'?1.28:2.5*ds+.06;
+   needed+=role===event.role?Math.max(lo,Math.min(hi,event.duration)):hi;
+ }
+ return ctx.currentTime+needed<nextChordAt;
+}
+function queueSequence(classes,motif,kind){
+ sequenceClasses=classes;sequenceSourceDegree=motif[0].degree;
+ sequenceKind=kind;sequenceIndex=0;
+ sequenceStartDegree=sequenceSourceDegree+(kind==='exact'?0:(Math.random()<.5?-1:1));
+ sequenceEvents=motif.map(e=>({...e,offset:e.degree-sequenceSourceDegree}));
+ if(kind!=='plain')beginParallel(kind);
+ archiveMotif(motif,classes);
+ pendingSequenceChoice=null;exactWait=0;
+}
+function chooseExactRepeat(){
+ const i=sequenceIndex,event=sequenceEvents[i],length=sequenceEvents.length;
+ // Recheck the actual sounding chord. If the exact pitches can't work any
+ // more, keep any already-started harmony phrase at least three notes long.
+ const note=exactPlan(sequenceEvents,i);
+ if(!note){clearSequence();return null;}
+ sequenceIndex++;
+ if(sequenceIndex>=length)clearSequence();
+ return {...note,exactRepeat:true,source:event,repeatIndex:i,repeatLength:length};
+}
 function chooseSequenceNote(){
+ if(sequenceKind==='exact')return chooseExactRepeat();
  const event=sequenceEvents[sequenceIndex];
  if(!event)return null;
  const role=wantedRole(),classes=sequenceClasses||scale();
@@ -385,7 +463,7 @@ function chooseSequenceNote(){
    const note=candidates.find(c=>c.pitch===exact&&c.fresh&&c.stepOK&&c.neighborOK&&c.inRange&&viablePath(c,recentMelodyPitches,5));
    if(!note){clearSequence();return null;}
    sequenceIndex++;
-   return {...note,sequence:true,source:event};
+   return {...note,sequence:true,source:event,sequenceKind,sequenceIndex:0,sequenceStart:sequenceStartDegree,sequenceOrigin:sequenceSourceDegree,sequenceLength:sequenceEvents.length};
  }
  const desired=pitchOf(sequenceStartDegree+event.offset,classes);
  const suitable=candidates.filter(c=>c.fresh&&c.neighborOK&&c.stepOK&&viablePath(c,recentMelodyPitches,5));
@@ -395,9 +473,10 @@ function chooseSequenceNote(){
  const rank=c=>Math.abs(c.pitch-desired)+(c.preferred?0:5)+(c.inRange?0:15)
     +(c.role==='chord'?chordToneMemoryCost(c.pitch)*.025:0);
  const note=suitable.reduce((a,b)=>rank(a)<=rank(b)?a:b);
+ const result={...note,sequence:true,source:event,sequenceKind,sequenceIndex,sequenceStart:sequenceStartDegree,sequenceOrigin:sequenceSourceDegree,sequenceLength:sequenceEvents.length};
  sequenceIndex++;
  if(sequenceIndex>=sequenceEvents.length)clearSequence();
- return {...note,sequence:true,source:event};
+ return result;
 }
 function rememberImprovisationEvent(note,duration){
  recentMelodyEvents.push({pitch:note.pitch,duration,role:note.role});
@@ -413,14 +492,23 @@ function rememberImprovisationEvent(note,duration){
    const motif=recentMelodyEvents.slice(-n);
    const classes=motif.every(e=>scale().includes(pitchClass(e.pitch)))?scale():SCALE;
    return {classes,motif:motif.map(e=>({...e,degree:degreeOf(e.pitch,classes)}))};
- }).filter(({classes,motif})=>[-1,1].every(d=>eligible(pitchOf(motif[0].degree+d,classes))));
- if(!possible.length){archiveImprovisedPhrase();return;}
- const {classes,motif}=possible[Math.floor(Math.random()*possible.length)];
- sequenceClasses=classes;sequenceSourceDegree=motif[0].degree;
- sequenceStartDegree=sequenceSourceDegree+(Math.random()<.5?-1:1);
- sequenceEvents=motif.map(e=>({offset:e.degree-sequenceSourceDegree,duration:e.duration,role:e.role}));
- sequenceIndex=0;
- archiveMotif(motif,classes);
+ });
+ const transposable=possible.filter(({classes,motif})=>[-1,1].every(d=>eligible(pitchOf(motif[0].degree+d,classes))));
+ const repeatable=possible.filter(({motif})=>repeatFitsBeforeChord(motif,duration)&&exactPlan(motif));
+ if(pendingSequenceChoice===null){
+   if(!transposable.length&&!repeatable.length){archiveImprovisedPhrase();return;}
+   const draw=Math.random();
+   pendingSequenceChoice=draw<.70?'plain':draw<.85?'transposed':'exact';
+ }
+ let kind=pendingSequenceChoice,choices=kind==='exact'?repeatable:transposable;
+ // Give exact repeats a chance to find a playable boundary without creating
+ // a rest, and never force a leap or bad passing tone to hit a statistical target.
+ if(kind==='exact'&&!choices.length&&++exactWait>=24&&transposable.length){
+   kind='transposed';choices=transposable;
+ }
+ if(!choices.length){archiveImprovisedPhrase();return;}
+ const {classes,motif}=choices[Math.floor(Math.random()*choices.length)];
+ queueSequence(classes,motif,kind);
 }
 function quarterSecondHumanize(base,spread=.03){
  // Humanisation is deliberately one-sided: notes may sit slightly late, never early.
@@ -584,6 +672,9 @@ function beginRecall(){
    if(!plan)continue;
    activeRecall={motif:m,classes:plan.classes,variant,start:plan.start,index:0,played:[],plan,
      begunAt:melodicTime,startedNote:melodyCount};
+   // A delayed, developed recall is never a verbatim exception; 30% receive
+   // a parallel voice, with its interval held through the whole recalled phrase.
+   if(Math.random()<.30)beginParallel('recall');
    recentMelodyEvents=[];return true;
  }
  // Do not perform an expensive search on every note when the harmony doesn't
@@ -633,8 +724,18 @@ function recallDuration(note){
 }
 function nextMelodyEvent(){
  checkScaleChange();viabilityCache.clear();
- const note=sequenceEvents.length?chooseSequenceNote()||chooseMelodyNote():chooseRecallNote()||chooseMelodyNote();
- const duration=note.recall?recallDuration(note):note.sequence?sequenceDuration(note):(note.role==='passing'?passingToneDuration():chordToneDuration());
+ let note;
+ if(sequenceEvents.length)note=chooseSequenceNote();
+ else if(!parallelEpisode||parallelEpisode.source==='recall'&&activeRecall)note=chooseRecallNote();
+ // A started harmony episode may be shorter than three due to a chord change.
+ // Extend it with lead-rule-compliant notes in the same interval to reach three.
+ if(!note){
+   if(parallelEpisode&&(parallelEpisode.count===0||parallelEpisode.count>=3))parallelEpisode=null;
+   note=chooseMelodyNote();
+   if(parallelEpisode)note={...note,parallelFill:true};
+ }
+ if(parallelEpisode)note=applyParallel(note);
+ const duration=note.recall?recallDuration(note):(note.sequence||note.exactRepeat)?sequenceDuration(note):(note.role==='passing'?passingToneDuration():chordToneDuration());
  const level=melodyExpression(note);
  // These state updates are shared by improvisation, sequence and chord resolution.
  lastWasNonChord=note.role==='passing';
@@ -646,7 +747,7 @@ function nextMelodyEvent(){
  if(!lastWasNonChord)chordResolutionPending=false;
  commitPhrase(note);
  melodicTime+=duration;
- if(!note.sequence&&!note.recall)rememberImprovisationEvent(note,duration);
+ if(!note.sequence&&!note.recall&&!note.exactRepeat&&!note.parallelFill)rememberImprovisationEvent(note,duration);
  return {...note,duration,level};
 }
 function scheduleMelody(delay=0){
@@ -655,7 +756,9 @@ function scheduleMelody(delay=0){
  timers.melody=setTimeout(()=>{
    if(!running)return;
    const note=nextMelodyEvent();
-   melodyTone($('melodyInstrument').value,note.pitch,ctx.currentTime+.03,note.duration,note.level);
+   const kind=$('melodyInstrument').value,onset=ctx.currentTime+.03;
+   melodyTone(kind,note.pitch,onset,note.duration,note.level);
+   if(note.parallelPitch!==undefined)melodyTone(kind,note.parallelPitch,onset,note.duration,note.level*PARALLEL_LEVEL);
    // Duration measures onset-to-onset. The envelope independently supplies a small overlap.
    scheduleMelody(note.duration);
  },Math.max(0,delay)*1000);
@@ -663,6 +766,7 @@ function scheduleMelody(delay=0){
 function scheduleChords(){
  if(!running)return;
  const wait=playNewChord();
+ nextChordAt=ctx.currentTime+wait;
  // Let the current melody note finish; do not insert an unclassified resolution
  // or truncate a motif's duration. The next eligible chord tone resolves the harmony.
  chordResolutionPending=lastPitch!==null;
@@ -670,8 +774,8 @@ function scheduleChords(){
  timers.chords=setTimeout(()=>{if(running)scheduleChords();},wait*1000);
 }
 function makeNoise(){const len=ctx.sampleRate*3,buf=ctx.createBuffer(1,len,ctx.sampleRate),d=buf.getChannelData(0);let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;for(let i=0;i<len;i++){let w=Math.random()*2-1;b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.1538526;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;d[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.08;b6=w*.115926;}noiseSrc=ctx.createBufferSource();noiseSrc.buffer=buf;noiseSrc.loop=true;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=4500;noiseGain=ctx.createGain();noiseGain.gain.value=mix('noise')*NOISE_TRIM;noiseSrc.connect(lp);lp.connect(noiseGain);noiseGain.connect(masterNode);noiseSrc.start();}
-async function start(){try{if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();await ctx.resume();if(!masterNode){masterNode=ctx.createGain();masterNode.gain.value=1;masterNode.connect(ctx.destination);chordBus=ctx.createGain();chordBus.gain.value=mix('chordLevel')*MUSIC_TRIM;chordBus.connect(masterNode);melodyBus=ctx.createGain();melodyBus.gain.value=mix('melodyLevel')*MUSIC_TRIM;melodyBus.connect(masterNode);createReverb();chordBus.connect(reverbNode);melodyBus.connect(reverbNode);}if(running){stop();return;}activeTonality=$('tonality').value;running=true;progression=[];progressionIndex=0;currentDegree=minorMode()?5:0;currentChordMidi=[];previousChordMidi=[];activeChordVoices.clear();lastMelodyDegree=null;lastWasNonChord=false;lastPitch=null;recentMelodyPitches=[];recentChordToneClasses=[];recentMelodyEvents=[];sequenceEvents=[];sequenceIndex=0;sequenceStartDegree=null;sequenceSourceDegree=null;motifCountdown=20+Math.floor(Math.random()*13);phrase=null;pendingNeighbour=false;chordResolutionPending=false;melodyScaleKey=null;melodyCount=0;resetMotifMemory(true);makeNoise();status('PLAYING','#d8bd82');$('play').textContent='Ⅱ PAUSE SOUNDSCAPE';$('msg').textContent='Beta 0.7m · melodic memory and motif recall';scheduleChords();}catch(e){status('AUDIO ERROR','#e18d79');$('msg').textContent='Could not start audio: '+e.message;}}
-function stop(){running=false;Object.values(timers).forEach(clearTimeout);timers={};if(noiseSrc){try{noiseSrc.stop();}catch{}noiseSrc=null;}noiseGain=null;activeChordVoices.clear();resetMotifMemory(true);if(ctx){const closing=ctx;ctx=null;masterNode=chordBus=melodyBus=reverbNode=reverbWet=null;closing.close().catch(()=>{});}status('PAUSED','#b8a89a');$('play').textContent='▶ RESUME SOUNDSCAPE';$('msg').textContent='Paused';}
+async function start(){try{if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();await ctx.resume();if(!masterNode){masterNode=ctx.createGain();masterNode.gain.value=1;masterNode.connect(ctx.destination);chordBus=ctx.createGain();chordBus.gain.value=mix('chordLevel')*MUSIC_TRIM;chordBus.connect(masterNode);melodyBus=ctx.createGain();melodyBus.gain.value=mix('melodyLevel')*MUSIC_TRIM;melodyBus.connect(masterNode);createReverb();chordBus.connect(reverbNode);melodyBus.connect(reverbNode);}if(running){stop();return;}activeTonality=$('tonality').value;running=true;progression=[];progressionIndex=0;currentDegree=minorMode()?5:0;currentChordMidi=[];previousChordMidi=[];activeChordVoices.clear();lastMelodyDegree=null;lastWasNonChord=false;lastPitch=null;recentMelodyPitches=[];recentChordToneClasses=[];recentMelodyEvents=[];sequenceEvents=[];sequenceIndex=0;sequenceStartDegree=null;sequenceSourceDegree=null;motifCountdown=20+Math.floor(Math.random()*13);phrase=null;pendingNeighbour=false;chordResolutionPending=false;melodyScaleKey=null;melodyCount=0;clearSequence(false);parallelEpisode=null;parallelSerial=0;nextChordAt=Infinity;resetMotifMemory(true);makeNoise();status('PLAYING','#d8bd82');$('play').textContent='Ⅱ PAUSE SOUNDSCAPE';$('msg').textContent='Beta 0.7n · motif development and parallel harmony';scheduleChords();}catch(e){status('AUDIO ERROR','#e18d79');$('msg').textContent='Could not start audio: '+e.message;}}
+function stop(){running=false;Object.values(timers).forEach(clearTimeout);timers={};if(noiseSrc){try{noiseSrc.stop();}catch{}noiseSrc=null;}noiseGain=null;activeChordVoices.clear();clearSequence(false);parallelEpisode=null;resetMotifMemory(true);if(ctx){const closing=ctx;ctx=null;masterNode=chordBus=melodyBus=reverbNode=reverbWet=null;closing.close().catch(()=>{});}status('PAUSED','#b8a89a');$('play').textContent='▶ RESUME SOUNDSCAPE';$('msg').textContent='Paused';}
 function snapshot(){const s={};ids.forEach(k=>s[k]=$(k).value);return s;}
 function save(){try{localStorage.setItem('still-settings',JSON.stringify(snapshot()));localStorage.setItem('still-preset',activePreset);}catch{}}
 function restore(){
