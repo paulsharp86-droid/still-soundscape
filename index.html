@@ -12,7 +12,7 @@
 <section class="panel"><div class="head"><span class="label">Chord volume</span><span id="chordV" class="value">100%</span></div><input id="chordLevel" type="range" min="0" max="100" value="100"><div class="scale"><span>OFF</span><span>FULL</span></div></section>
 <section class="panel"><div class="head"><span class="label">Melody volume</span><span id="melodyV" class="value">55%</span></div><input id="melodyLevel" type="range" min="0" max="100" value="55"><div class="scale"><span>OFF</span><span>FULL</span></div></section>
 <section class="panel noisePanel"><div class="head"><span class="label">Pink noise</span><span id="noiseV" class="value">6%</span></div><input id="noise" type="range" min="0" max="100" value="6"><div class="scale"><span>OFF</span><span>SUBTLE</span><span>SOFT BED</span></div></section>
-<div class="buttons"><button id="play" class="btn">▶ BEGIN SOUNDSCAPE</button><button id="reset" class="btn secondary">RESET</button></div><div id="msg" class="msg">Beta 0.7l · continuous chord voice leading</div><div class="installTip" id="installTip">For installation: open Chrome menu → Add to Home screen / Install app.</div><div class="foot">GENERATIVE · NON-REPEATING · NO BEAT</div></main>
+<div class="buttons"><button id="play" class="btn">▶ BEGIN SOUNDSCAPE</button><button id="reset" class="btn secondary">RESET</button></div><div id="msg" class="msg">Beta 0.7l(a) · gently rearticulated chords</div><div class="installTip" id="installTip">For installation: open Chrome menu → Add to Home screen / Install app.</div><div class="foot">GENERATIVE · NON-REPEATING · NO BEAT</div></main>
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
@@ -161,10 +161,11 @@ function melodyTone(kind,n,t,duration,level=1){
    shape(peak);
  }
 }
-// One sustained voice per active MIDI pitch. Unchanged voices do not get a new
-// oscillator, a new envelope, a new attack or a release event at the boundary.
+// One sustained voice per active MIDI pitch. Common notes retain their oscillator
+// phase and signal path, with a gentle gain dip and swell at each chord boundary.
 let activeChordVoices=new Map();
-const CHORD_ATTACK=4.2,CHORD_RELEASE=5.2,CHORD_OVERLAP=.7,CHORD_PEAK=.205;
+const CHORD_ATTACK=2.5,CHORD_RELEASE=5.2,CHORD_OVERLAP=.7,CHORD_PEAK=.205;
+const COMMON_TONE_DEPTH=.25,COMMON_TONE_DIP_TIME=.35;
 function createChordVoice(pitch,t,kind){
  const out=ctx.createGain(),filter=ctx.createBiquadFilter();
  routeWithReverb(out,chordBus);
@@ -191,6 +192,14 @@ function createChordVoice(pitch,t,kind){
  out.gain.linearRampToValueAtTime(CHORD_PEAK,t+CHORD_ATTACK);
  return voice;
 }
+function rearticulateChordVoice(voice,t){
+ // Chord holds exceed 14s, so previous attack/swells have finished by this point.
+ // Begin at the settled level and dip smoothly: no note-off, oscillator reset or gap.
+ const gain=voice.out.gain;
+ gain.setValueAtTime(CHORD_PEAK,t);
+ gain.linearRampToValueAtTime(CHORD_PEAK*(1-COMMON_TONE_DEPTH),t+COMMON_TONE_DIP_TIME);
+ gain.linearRampToValueAtTime(CHORD_PEAK,t+CHORD_ATTACK);
+}
 function releaseChordVoice(voice,t){
  if(voice.releasing)return;
  voice.releasing=true;
@@ -213,6 +222,7 @@ function chordPad(notes,t,hold,kind){
  for(const pitch of next){
    if(!activeChordVoices.has(pitch))
      activeChordVoices.set(pitch,createChordVoice(pitch,t,kind));
+   else rearticulateChordVoice(activeChordVoices.get(pitch),t);
  }
 }
 function playNewChord(){const selected=$('tonality').value;if(selected!==activeTonality){activeTonality=selected;progression=[];currentDegree=activeTonality==='minor'?5:0;previousChordMidi=[];lastMelodyDegree=null;phrase=null;}const now=ctx.currentTime+.05,notes=chooseChord(),hold=CHORD_HOLD_MIN+Math.random()*CHORD_HOLD_SPREAD;chordPad(notes,now,hold,$('chordInstrument').value);return hold}
@@ -476,7 +486,7 @@ function scheduleChords(){
  timers.chords=setTimeout(()=>{if(running)scheduleChords();},wait*1000);
 }
 function makeNoise(){const len=ctx.sampleRate*3,buf=ctx.createBuffer(1,len,ctx.sampleRate),d=buf.getChannelData(0);let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;for(let i=0;i<len;i++){let w=Math.random()*2-1;b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.1538526;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;d[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.08;b6=w*.115926;}noiseSrc=ctx.createBufferSource();noiseSrc.buffer=buf;noiseSrc.loop=true;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=4500;noiseGain=ctx.createGain();noiseGain.gain.value=mix('noise')*NOISE_TRIM;noiseSrc.connect(lp);lp.connect(noiseGain);noiseGain.connect(masterNode);noiseSrc.start();}
-async function start(){try{if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();await ctx.resume();if(!masterNode){masterNode=ctx.createGain();masterNode.gain.value=1;masterNode.connect(ctx.destination);chordBus=ctx.createGain();chordBus.gain.value=mix('chordLevel')*MUSIC_TRIM;chordBus.connect(masterNode);melodyBus=ctx.createGain();melodyBus.gain.value=mix('melodyLevel')*MUSIC_TRIM;melodyBus.connect(masterNode);createReverb();chordBus.connect(reverbNode);melodyBus.connect(reverbNode);}if(running){stop();return;}activeTonality=$('tonality').value;running=true;progression=[];progressionIndex=0;currentDegree=minorMode()?5:0;currentChordMidi=[];previousChordMidi=[];activeChordVoices.clear();lastMelodyDegree=null;lastWasNonChord=false;lastPitch=null;recentMelodyPitches=[];recentChordToneClasses=[];recentMelodyEvents=[];sequenceEvents=[];sequenceIndex=0;sequenceStartDegree=null;sequenceSourceDegree=null;motifCountdown=20+Math.floor(Math.random()*13);phrase=null;pendingNeighbour=false;chordResolutionPending=false;melodyScaleKey=null;melodyCount=0;makeNoise();status('PLAYING','#d8bd82');$('play').textContent='Ⅱ PAUSE SOUNDSCAPE';$('msg').textContent='Beta 0.7l · continuous chord voice leading';scheduleChords();}catch(e){status('AUDIO ERROR','#e18d79');$('msg').textContent='Could not start audio: '+e.message;}}
+async function start(){try{if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();await ctx.resume();if(!masterNode){masterNode=ctx.createGain();masterNode.gain.value=1;masterNode.connect(ctx.destination);chordBus=ctx.createGain();chordBus.gain.value=mix('chordLevel')*MUSIC_TRIM;chordBus.connect(masterNode);melodyBus=ctx.createGain();melodyBus.gain.value=mix('melodyLevel')*MUSIC_TRIM;melodyBus.connect(masterNode);createReverb();chordBus.connect(reverbNode);melodyBus.connect(reverbNode);}if(running){stop();return;}activeTonality=$('tonality').value;running=true;progression=[];progressionIndex=0;currentDegree=minorMode()?5:0;currentChordMidi=[];previousChordMidi=[];activeChordVoices.clear();lastMelodyDegree=null;lastWasNonChord=false;lastPitch=null;recentMelodyPitches=[];recentChordToneClasses=[];recentMelodyEvents=[];sequenceEvents=[];sequenceIndex=0;sequenceStartDegree=null;sequenceSourceDegree=null;motifCountdown=20+Math.floor(Math.random()*13);phrase=null;pendingNeighbour=false;chordResolutionPending=false;melodyScaleKey=null;melodyCount=0;makeNoise();status('PLAYING','#d8bd82');$('play').textContent='Ⅱ PAUSE SOUNDSCAPE';$('msg').textContent='Beta 0.7l(a) · gently rearticulated chords';scheduleChords();}catch(e){status('AUDIO ERROR','#e18d79');$('msg').textContent='Could not start audio: '+e.message;}}
 function stop(){running=false;Object.values(timers).forEach(clearTimeout);timers={};if(noiseSrc){try{noiseSrc.stop();}catch{}noiseSrc=null;}noiseGain=null;activeChordVoices.clear();if(ctx){const closing=ctx;ctx=null;masterNode=chordBus=melodyBus=reverbNode=reverbWet=null;closing.close().catch(()=>{});}status('PAUSED','#b8a89a');$('play').textContent='▶ RESUME SOUNDSCAPE';$('msg').textContent='Paused';}
 function snapshot(){const s={};ids.forEach(k=>s[k]=$(k).value);return s;}
 function save(){try{localStorage.setItem('still-settings',JSON.stringify(snapshot()));localStorage.setItem('still-preset',activePreset);}catch{}}
