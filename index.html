@@ -12,7 +12,7 @@
 <section class="panel"><div class="head"><span class="label">Chord volume</span><span id="chordV" class="value">100%</span></div><input id="chordLevel" type="range" min="0" max="100" value="100"><div class="scale"><span>OFF</span><span>FULL</span></div></section>
 <section class="panel"><div class="head"><span class="label">Melody volume</span><span id="melodyV" class="value">55%</span></div><input id="melodyLevel" type="range" min="0" max="100" value="55"><div class="scale"><span>OFF</span><span>FULL</span></div></section>
 <section class="panel noisePanel"><div class="head"><span class="label">Pink noise</span><span id="noiseV" class="value">6%</span></div><input id="noise" type="range" min="0" max="100" value="6"><div class="scale"><span>OFF</span><span>SUBTLE</span><span>SOFT BED</span></div></section>
-<div class="buttons"><button id="play" class="btn">▶ BEGIN SOUNDSCAPE</button><button id="reset" class="btn secondary">RESET</button></div><div id="msg" class="msg">Beta 0.7n · motif development and parallel harmony</div><div class="installTip" id="installTip">For installation: open Chrome menu → Add to Home screen / Install app.</div><div class="foot">GENERATIVE · NON-REPEATING · NO BEAT</div></main>
+<div class="buttons"><button id="play" class="btn">▶ BEGIN SOUNDSCAPE</button><button id="reset" class="btn secondary">RESET</button></div><div id="msg" class="msg">Beta 0.7o · improvised parallel harmony</div><div class="installTip" id="installTip">For installation: open Chrome menu → Add to Home screen / Install app.</div><div class="foot">GENERATIVE · NON-REPEATING · NO BEAT</div></main>
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
@@ -266,8 +266,8 @@ function neighbours(a,b,classes){
 let pendingNeighbour=false,chordResolutionPending=false,phraseSerial=0,melodyScaleKey=null,sequenceClasses=null;
 // One decision per motif opportunity, not per note. The upper part never enters
 // the lead pitch/role history, and its diatonic interval stays fixed for the phrase.
-const PARALLEL_LEVEL=.45,PARALLEL_STEPS=[2,4,7];
-let sequenceKind='plain',pendingSequenceChoice=null,exactWait=0,parallelEpisode=null,parallelSerial=0,nextChordAt=Infinity;
+const HARMONISED_LEAD_LEVEL=.70,PARALLEL_LEVEL=.65,PARALLEL_STEPS=[2,4,7],IMPROV_PARALLEL_CHANCE=.20;
+let sequenceKind='plain',pendingSequenceChoice=null,exactWait=0,parallelEpisode=null,parallelSerial=0,nextChordAt=Infinity,improvParallel=null;
 function beginParallel(source){
  parallelEpisode={source,id:++parallelSerial,steps:PARALLEL_STEPS[Math.floor(Math.random()*3)],count:0};
 }
@@ -279,6 +279,21 @@ function applyParallel(note){
  const result={...note,parallelPitch:upper,parallelSteps:e.steps,parallelId:e.id,parallelIndex:e.count-1,parallelSource:e.source};
  const ongoing=e.source==='recall'?!!activeRecall:sequenceEvents.length>0;
  if(!ongoing&&e.count>=3)parallelEpisode=null;
+ return result;
+}
+// Independent spontaneous harmony: the lead continues ordinary improvisation.
+// Capture still sees its actual lead notes, but a new motif/recall waits until
+// the short passage has finished, so neither harmony engine overwrites the other.
+function beginImprovParallel(){
+ improvParallel={id:++parallelSerial,steps:PARALLEL_STEPS[Math.floor(Math.random()*3)],
+   count:0,length:3+Math.floor(Math.random()*4)};
+}
+function applyImprovParallel(note){
+ const e=improvParallel;
+ if(!e)return note;
+ const result={...note,parallelPitch:pitchOf(degreeOf(note.pitch,SCALE)+e.steps,SCALE),
+   parallelSteps:e.steps,parallelId:e.id,parallelIndex:e.count++,parallelSource:'improv',parallelLength:e.length};
+ if(e.count>=e.length)improvParallel=null;
  return result;
 }
 function beginDirectionalPhrase(start,notes){
@@ -293,7 +308,7 @@ function beginDirectionalPhrase(start,notes){
 function checkScaleChange(){
  const key=(minorMode()?'minor':'major')+'-'+$('scaleMode').value;
  if(key===melodyScaleKey)return;
- melodyScaleKey=key;phrase=null;recentMelodyEvents=[];parallelEpisode=null;clearSequence(false);resetMotifMemory(false);
+ melodyScaleKey=key;phrase=null;recentMelodyEvents=[];parallelEpisode=null;improvParallel=null;clearSequence(false);resetMotifMemory(false);
  pendingNeighbour=false;
 }
 function clearSequence(resetCountdown=true){
@@ -478,11 +493,11 @@ function chooseSequenceNote(){
  if(sequenceIndex>=sequenceEvents.length)clearSequence();
  return result;
 }
-function rememberImprovisationEvent(note,duration){
+function rememberImprovisationEvent(note,duration,allowSequence=true){
  recentMelodyEvents.push({pitch:note.pitch,duration,role:note.role});
  if(recentMelodyEvents.length>10)recentMelodyEvents.shift();
  motifCountdown--;
- if(motifCountdown>0||recentMelodyEvents.length<3){archiveImprovisedPhrase();return;}
+ if(!allowSequence||motifCountdown>0||recentMelodyEvents.length<3){archiveImprovisedPhrase();return;}
  const role=wantedRole(),candidates=melodyCandidates(role);
  const eligible=p=>candidates.some(c=>c.pitch===p&&c.fresh&&c.stepOK&&c.neighborOK&&c.inRange&&viablePath(c,recentMelodyPitches,5));
  // Capture 3–6 notes. If a pentatonic phrase needed a diatonic escape tone, use
@@ -726,7 +741,7 @@ function nextMelodyEvent(){
  checkScaleChange();viabilityCache.clear();
  let note;
  if(sequenceEvents.length)note=chooseSequenceNote();
- else if(!parallelEpisode||parallelEpisode.source==='recall'&&activeRecall)note=chooseRecallNote();
+ else if(!improvParallel&&(!parallelEpisode||parallelEpisode.source==='recall'&&activeRecall))note=chooseRecallNote();
  // A started harmony episode may be shorter than three due to a chord change.
  // Extend it with lead-rule-compliant notes in the same interval to reach three.
  if(!note){
@@ -747,7 +762,17 @@ function nextMelodyEvent(){
  if(!lastWasNonChord)chordResolutionPending=false;
  commitPhrase(note);
  melodicTime+=duration;
- if(!note.sequence&&!note.recall&&!note.exactRepeat&&!note.parallelFill)rememberImprovisationEvent(note,duration);
+ if(!note.sequence&&!note.recall&&!note.exactRepeat&&!note.parallelFill){
+   if(improvParallel)note=applyImprovParallel(note);
+   // Keep every actual improvised note in the motif capture history. Only defer
+   // launching a sequence until the last note of an active random passage.
+   rememberImprovisationEvent(note,duration,!improvParallel);
+   // A newly queued motif has priority over starting a random parallel phrase.
+   // This is a 20% start probability per eligible solo improvisation note.
+   if(note.parallelPitch===undefined&&!sequenceEvents.length&&!parallelEpisode&&Math.random()<IMPROV_PARALLEL_CHANCE){
+     beginImprovParallel();note=applyImprovParallel(note);
+   }
+ }
  return {...note,duration,level};
 }
 function scheduleMelody(delay=0){
@@ -757,8 +782,10 @@ function scheduleMelody(delay=0){
    if(!running)return;
    const note=nextMelodyEvent();
    const kind=$('melodyInstrument').value,onset=ctx.currentTime+.03;
-   melodyTone(kind,note.pitch,onset,note.duration,note.level);
-   if(note.parallelPitch!==undefined)melodyTone(kind,note.parallelPitch,onset,note.duration,note.level*PARALLEL_LEVEL);
+   const harmonised=note.parallelPitch!==undefined;
+   // Compensate both voices rather than compressing their shared melody bus.
+   melodyTone(kind,note.pitch,onset,note.duration,note.level*(harmonised?HARMONISED_LEAD_LEVEL:1));
+   if(harmonised)melodyTone(kind,note.parallelPitch,onset,note.duration,note.level*PARALLEL_LEVEL);
    // Duration measures onset-to-onset. The envelope independently supplies a small overlap.
    scheduleMelody(note.duration);
  },Math.max(0,delay)*1000);
@@ -774,8 +801,8 @@ function scheduleChords(){
  timers.chords=setTimeout(()=>{if(running)scheduleChords();},wait*1000);
 }
 function makeNoise(){const len=ctx.sampleRate*3,buf=ctx.createBuffer(1,len,ctx.sampleRate),d=buf.getChannelData(0);let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;for(let i=0;i<len;i++){let w=Math.random()*2-1;b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.1538526;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;d[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.08;b6=w*.115926;}noiseSrc=ctx.createBufferSource();noiseSrc.buffer=buf;noiseSrc.loop=true;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=4500;noiseGain=ctx.createGain();noiseGain.gain.value=mix('noise')*NOISE_TRIM;noiseSrc.connect(lp);lp.connect(noiseGain);noiseGain.connect(masterNode);noiseSrc.start();}
-async function start(){try{if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();await ctx.resume();if(!masterNode){masterNode=ctx.createGain();masterNode.gain.value=1;masterNode.connect(ctx.destination);chordBus=ctx.createGain();chordBus.gain.value=mix('chordLevel')*MUSIC_TRIM;chordBus.connect(masterNode);melodyBus=ctx.createGain();melodyBus.gain.value=mix('melodyLevel')*MUSIC_TRIM;melodyBus.connect(masterNode);createReverb();chordBus.connect(reverbNode);melodyBus.connect(reverbNode);}if(running){stop();return;}activeTonality=$('tonality').value;running=true;progression=[];progressionIndex=0;currentDegree=minorMode()?5:0;currentChordMidi=[];previousChordMidi=[];activeChordVoices.clear();lastMelodyDegree=null;lastWasNonChord=false;lastPitch=null;recentMelodyPitches=[];recentChordToneClasses=[];recentMelodyEvents=[];sequenceEvents=[];sequenceIndex=0;sequenceStartDegree=null;sequenceSourceDegree=null;motifCountdown=20+Math.floor(Math.random()*13);phrase=null;pendingNeighbour=false;chordResolutionPending=false;melodyScaleKey=null;melodyCount=0;clearSequence(false);parallelEpisode=null;parallelSerial=0;nextChordAt=Infinity;resetMotifMemory(true);makeNoise();status('PLAYING','#d8bd82');$('play').textContent='Ⅱ PAUSE SOUNDSCAPE';$('msg').textContent='Beta 0.7n · motif development and parallel harmony';scheduleChords();}catch(e){status('AUDIO ERROR','#e18d79');$('msg').textContent='Could not start audio: '+e.message;}}
-function stop(){running=false;Object.values(timers).forEach(clearTimeout);timers={};if(noiseSrc){try{noiseSrc.stop();}catch{}noiseSrc=null;}noiseGain=null;activeChordVoices.clear();clearSequence(false);parallelEpisode=null;resetMotifMemory(true);if(ctx){const closing=ctx;ctx=null;masterNode=chordBus=melodyBus=reverbNode=reverbWet=null;closing.close().catch(()=>{});}status('PAUSED','#b8a89a');$('play').textContent='▶ RESUME SOUNDSCAPE';$('msg').textContent='Paused';}
+async function start(){try{if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();await ctx.resume();if(!masterNode){masterNode=ctx.createGain();masterNode.gain.value=1;masterNode.connect(ctx.destination);chordBus=ctx.createGain();chordBus.gain.value=mix('chordLevel')*MUSIC_TRIM;chordBus.connect(masterNode);melodyBus=ctx.createGain();melodyBus.gain.value=mix('melodyLevel')*MUSIC_TRIM;melodyBus.connect(masterNode);createReverb();chordBus.connect(reverbNode);melodyBus.connect(reverbNode);}if(running){stop();return;}activeTonality=$('tonality').value;running=true;progression=[];progressionIndex=0;currentDegree=minorMode()?5:0;currentChordMidi=[];previousChordMidi=[];activeChordVoices.clear();lastMelodyDegree=null;lastWasNonChord=false;lastPitch=null;recentMelodyPitches=[];recentChordToneClasses=[];recentMelodyEvents=[];sequenceEvents=[];sequenceIndex=0;sequenceStartDegree=null;sequenceSourceDegree=null;motifCountdown=20+Math.floor(Math.random()*13);phrase=null;pendingNeighbour=false;chordResolutionPending=false;melodyScaleKey=null;melodyCount=0;clearSequence(false);parallelEpisode=null;improvParallel=null;parallelSerial=0;nextChordAt=Infinity;resetMotifMemory(true);makeNoise();status('PLAYING','#d8bd82');$('play').textContent='Ⅱ PAUSE SOUNDSCAPE';$('msg').textContent='Beta 0.7o · improvised parallel harmony';scheduleChords();}catch(e){status('AUDIO ERROR','#e18d79');$('msg').textContent='Could not start audio: '+e.message;}}
+function stop(){running=false;Object.values(timers).forEach(clearTimeout);timers={};if(noiseSrc){try{noiseSrc.stop();}catch{}noiseSrc=null;}noiseGain=null;activeChordVoices.clear();clearSequence(false);parallelEpisode=null;improvParallel=null;resetMotifMemory(true);if(ctx){const closing=ctx;ctx=null;masterNode=chordBus=melodyBus=reverbNode=reverbWet=null;closing.close().catch(()=>{});}status('PAUSED','#b8a89a');$('play').textContent='▶ RESUME SOUNDSCAPE';$('msg').textContent='Paused';}
 function snapshot(){const s={};ids.forEach(k=>s[k]=$(k).value);return s;}
 function save(){try{localStorage.setItem('still-settings',JSON.stringify(snapshot()));localStorage.setItem('still-preset',activePreset);}catch{}}
 function restore(){
