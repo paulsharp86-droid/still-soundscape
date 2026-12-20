@@ -7,20 +7,23 @@
 <section class="panel"><div class="head"><span class="label">Scale mode</span></div><select id="scaleMode"><option value="full">Full scale · 7 notes</option><option value="penta">Pentatonic · 5 notes</option></select></section>
 <section class="panel"><div class="head"><span class="label">Global density</span><span id="densityVal" class="value">12%</span></div><input id="density" type="range" min="0" max="100" value="12"><div class="scale"><span>LONG NOTES</span><span>GENTLE</span><span>SHORT NOTES</span></div></section>
 <section class="panel"><div class="head"><span class="label">Presets</span><span id="presetName" class="value">Custom</span></div><div class="presetRow"><button class="smallbtn" data-preset="allnoise">ALL NOISE</button><button class="smallbtn" data-preset="nonoise">NO NOISE</button><button class="smallbtn" data-preset="sleep">SLEEP</button><button class="smallbtn" data-preset="custom">CUSTOM</button></div></section>
-<section class="panel"><div class="head"><span class="label">Chord instrument</span><span class="value">HARMONIC BED · ONE OCTAVE LOWER</span></div><select id="chordInstrument"><option value="piano">Piano</option><option value="violin">Violin</option><option value="harp">Harp</option><option value="steel">Steel-string guitar</option></select></section>
-<section class="panel"><div class="head"><span class="label">Melody instrument</span></div><select id="melodyInstrument"><option value="piano">Piano</option><option value="violin">Violin</option><option value="harp">Harp</option><option value="steel">Steel-string guitar</option></select></section>
+<section class="panel"><div class="head"><span class="label">Chord instrument</span><span class="value">HARMONIC BED · ONE OCTAVE LOWER</span></div><select id="chordInstrument"><option value="piano">Salamander piano</option><option value="synth">Soft synth pad</option><option value="violin">Violin</option><option value="harp">Harp</option><option value="steel">Steel-string guitar</option></select></section>
+<section class="panel"><div class="head"><span class="label">Melody instrument</span></div><select id="melodyInstrument"><option value="piano">Salamander piano</option><option value="violin">Violin</option><option value="harp">Harp</option><option value="steel">Steel-string guitar</option></select></section>
 <section class="panel"><div class="head"><span class="label">Chord volume</span><span id="chordV" class="value">100%</span></div><input id="chordLevel" type="range" min="0" max="100" value="100"><div class="scale"><span>OFF</span><span>FULL</span></div></section>
 <section class="panel"><div class="head"><span class="label">Melody volume</span><span id="melodyV" class="value">55%</span></div><input id="melodyLevel" type="range" min="0" max="100" value="55"><div class="scale"><span>OFF</span><span>FULL</span></div></section>
-<section class="panel noisePanel"><div class="head"><span class="label">Pink noise</span><span id="noiseV" class="value">6%</span></div><input id="noise" type="range" min="0" max="100" value="6"><div class="scale"><span>OFF</span><span>SUBTLE</span><span>SOFT BED</span></div></section>
-<div class="buttons"><button id="play" class="btn">▶ BEGIN SOUNDSCAPE</button><button id="reset" class="btn secondary">RESET</button></div><div id="msg" class="msg">Beta 0.8 · SoundFont instruments</div><div class="installTip" id="installTip">For installation: open Chrome menu → Add to Home screen / Install app.</div><div class="foot">GENERATIVE · NON-REPEATING · NO BEAT</div></main>
+<section class="panel"><div class="head"><span class="label">Noise colour</span><span id="noiseColourV" class="value">Pink</span></div><input id="noiseColour" type="range" min="0" max="100" value="50" aria-label="Noise colour"><div class="scale"><span>WHITE</span><span>PINK</span><span>BROWN</span></div></section>
+<section class="panel noisePanel"><div class="head"><span class="label">Noise volume</span><span id="noiseV" class="value">6%</span></div><input id="noise" type="range" min="0" max="100" value="6"><div class="scale"><span>OFF</span><span>SUBTLE</span><span>SOFT BED</span></div></section>
+<div class="buttons"><button id="play" class="btn">▶ BEGIN SOUNDSCAPE</button><button id="reset" class="btn secondary">RESET</button></div><div id="msg" class="msg">Beta 0.8a · sampled piano &amp; natural timing</div><div class="installTip" id="installTip">For installation: open Chrome menu → Add to Home screen / Install app.</div><div class="foot">GENERATIVE · NON-REPEATING · NO BEAT</div></main>
 <script src="soundfont.js"></script>
+<script src="piano.js"></script>
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
-let ctx=null,masterNode=null,chordBus=null,melodyBus=null,reverbNode=null,reverbWet=null,noiseSrc=null,noiseGain=null,running=false,timers={},activePreset='custom',activeTonality='major',soundFont=null,loading=false;
-const ids=['tonality','scaleMode','density','chordInstrument','melodyInstrument','chordLevel','melodyLevel','noise'];
+let ctx=null,masterNode=null,chordBus=null,melodyBus=null,reverbNode=null,reverbWet=null,noiseSrc=null,noiseGain=null,running=false,timers={},activePreset='custom',activeTonality='major',soundFont=null,pianoBank=null,loading=false,noiseVoices=[];
+const ids=['tonality','scaleMode','density','chordInstrument','melodyInstrument','chordLevel','melodyLevel','noise','noiseColour'];
 const MUSIC_TRIM=.82,NOISE_TRIM=.055,SAMPLE_MELODY_TRIM=1.5,SAMPLE_CHORD_TRIM=1.25;
-const CHORD_HOLD_MIN=14,CHORD_HOLD_SPREAD=14/3;
+const CHORD_HOLD_MIN=8,CHORD_HOLD_MAX=19;
+const chordHold=()=>CHORD_HOLD_MIN+Math.floor(Math.random()*(CHORD_HOLD_MAX-CHORD_HOLD_MIN+1));
 const hz=n=>440*Math.pow(2,(n-69)/12),val=id=>+$(id).value,mix=id=>val(id)/100;
 const pickWeighted=items=>weighted(items.map((v,i)=>({v,w:[1,2,3,2,1][i]??1})));
 const SCALE=[0,2,4,5,7,9,11],PENTA=[0,2,4,7,9];
@@ -143,15 +146,22 @@ function chooseChord(){
  previousChordMidi=currentChordMidi;currentChordMidi=chord;
  return chord;
 }
-function melodyTone(kind,n,t,duration,level=1){
+function pianoLayer(chord=false){
+ const weights=chord?[5,6,4,2,1]:[2,5,6,4,2];
+ return weighted(weights.map((w,i)=>({v:i+2,w})));
+}
+function instrumentSource(kind,n,pad=false,layer=null){
+ return kind==='piano'?pianoBank.source(n,layer??pianoLayer(pad)):soundFont.source(kind,n,pad);
+}
+function melodyTone(kind,n,t,duration,level=1,layer=null){
  const peak=level*.075*SAMPLE_MELODY_TRIM;if(!peak)return;
- const out=ctx.createGain(),filter=ctx.createBiquadFilter(),source=soundFont.source(kind,n);
+ const out=ctx.createGain(),filter=ctx.createBiquadFilter(),source=instrumentSource(kind,n,false,layer);
  const attack=kind==='violin'?Math.min(.35,duration*.24):(kind==='piano'?.012:.025);
- const tail=kind==='violin'?.36:.28;
+ const tail=kind==='piano'?.85:kind==='violin'?.36:.28;
  const hold=Math.max(.035,duration-attack+.035),releaseAt=t+attack+hold;
  const end=releaseAt+tail;
  filter.type='lowpass';filter.Q.value=.35;
- filter.frequency.value=Math.min(ctx.sampleRate*.44,Math.max(hz(n)*1.9,kind==='violin'?2500:kind==='steel'?3000:3800));
+ filter.frequency.value=Math.min(ctx.sampleRate*.44,Math.max(hz(n)*1.9,kind==='piano'?6500:kind==='violin'?2500:kind==='steel'?3000:3800));
  source.connect(filter);filter.connect(out);routeWithReverb(out,melodyBus);
  out.gain.setValueAtTime(.0001,t);
  out.gain.linearRampToValueAtTime(peak,t+attack);
@@ -183,26 +193,43 @@ const CHORD_ATTACK=2.5,CHORD_RELEASE=5.2,CHORD_OVERLAP=.7,CHORD_PEAK=.205;
 const COMMON_TONE_DEPTH=.25,COMMON_TONE_DIP_TIME=.35;
 function createChordVoice(pitch,t,kind){
  const out=ctx.createGain(),filter=ctx.createBiquadFilter(),trim=ctx.createGain();
- const source=soundFont.source(kind,pitch,true);
  routeWithReverb(out,chordBus);
- trim.gain.value=SAMPLE_CHORD_TRIM;
+ const attack=kind==='piano'?.035:CHORD_ATTACK;
+ const peak=kind==='piano'?CHORD_PEAK*.82:CHORD_PEAK;
+ trim.gain.value=kind==='synth'?1:SAMPLE_CHORD_TRIM;
  filter.type='lowpass';filter.Q.value=.35;
- filter.frequency.value=kind==='violin'?1250:kind==='harp'?1050:kind==='steel'?900:850;
- source.connect(filter);filter.connect(trim);trim.connect(out);
- const voice={pitch,kind,out,filter,source,releasing:false};
- source.onended=()=>{source.disconnect();filter.disconnect();trim.disconnect();out.disconnect();};
+ filter.frequency.value=kind==='piano'?4400:kind==='violin'?1250:kind==='harp'?1050:kind==='steel'?900:850;
+ filter.connect(trim);trim.connect(out);
+ const nodes=[],gains=[];
+ if(kind==='synth'){
+   for(const [ratio,amp,wave] of [[1,1,'triangle'],[2,.22,'sine'],[3,.06,'triangle']]){
+     const o=ctx.createOscillator(),g=ctx.createGain();
+     o.type=wave;o.frequency.value=hz(pitch)*ratio;g.gain.value=amp;
+     o.connect(g);g.connect(filter);nodes.push(o);gains.push(g);
+   }
+ }else{
+   const source=instrumentSource(kind,pitch,true);
+   source.connect(filter);nodes.push(source);
+ }
+ const voice={pitch,kind,out,filter,nodes,peak,attack,releasing:false};
+ let remain=nodes.length;
+ for(const source of nodes){
+   source.onended=()=>{source.disconnect();if(--remain===0){
+     gains.forEach(g=>g.disconnect());filter.disconnect();trim.disconnect();out.disconnect();
+   }};
+   source.start(t);
+ }
  out.gain.setValueAtTime(.0001,t);
- out.gain.linearRampToValueAtTime(CHORD_PEAK,t+CHORD_ATTACK);
- source.start(t);
+ out.gain.linearRampToValueAtTime(peak,t+attack);
  return voice;
 }
 function rearticulateChordVoice(voice,t){
- // Chord holds exceed 14s, so previous attack/swells have finished by this point.
- // Begin at the settled level and dip smoothly: no note-off, sample reset or gap.
- const gain=voice.out.gain;
- gain.setValueAtTime(CHORD_PEAK,t);
- gain.linearRampToValueAtTime(CHORD_PEAK*(1-COMMON_TONE_DEPTH),t+COMMON_TONE_DIP_TIME);
- gain.linearRampToValueAtTime(CHORD_PEAK,t+CHORD_ATTACK);
+ // All chord holds exceed the attack and any stagger. Shared voices continue
+ // through the boundary without a fresh sample attack or oscillator reset.
+ const gain=voice.out.gain,peak=voice.peak;
+ gain.setValueAtTime(peak,t);
+ gain.linearRampToValueAtTime(peak*(1-COMMON_TONE_DEPTH),t+COMMON_TONE_DIP_TIME);
+ gain.linearRampToValueAtTime(peak,t+CHORD_ATTACK);
 }
 function releaseChordVoice(voice,t){
  if(voice.releasing)return;
@@ -211,7 +238,7 @@ function releaseChordVoice(voice,t){
  // 0.7s overlap as 0.7k, then uses the existing gentle 5.2s release characteristic.
  const releaseAt=t+CHORD_OVERLAP;
  voice.out.gain.setTargetAtTime(.0001,releaseAt,CHORD_RELEASE/4);
- voice.source.stop(t+10);
+ voice.nodes.forEach(source=>source.stop(t+10));
 }
 function chordPad(notes,t,hold,kind){
  const next=new Set(notes);
@@ -223,13 +250,20 @@ function chordPad(notes,t,hold,kind){
      activeChordVoices.delete(pitch);
    }
  }
- for(const pitch of next){
-   if(!activeChordVoices.has(pitch))
-     activeChordVoices.set(pitch,createChordVoice(pitch,t,kind));
-   else rearticulateChordVoice(activeChordVoices.get(pitch),t);
+ const incoming=[...next].filter(pitch=>!activeChordVoices.has(pitch));
+ for(const pitch of next)if(activeChordVoices.has(pitch))rearticulateChordVoice(activeChordVoices.get(pitch),t);
+ // Roll only new note onsets. Common tones stay sounding, and the 0.7s
+ // outgoing overlap is longer than the maximum stagger of a four-note chord.
+ const roll=incoming.length>1&&Math.random()<.70;
+ const direction=roll&&Math.random()<.5?-1:1;
+ incoming.sort((a,b)=>direction*(a-b));
+ let offset=0;
+ for(const pitch of incoming){
+   activeChordVoices.set(pitch,createChordVoice(pitch,t+offset,kind));
+   if(roll)offset+=.05+Math.random()*.07;
  }
 }
-function playNewChord(){const selected=$('tonality').value;if(selected!==activeTonality){activeTonality=selected;progression=[];currentDegree=activeTonality==='minor'?5:0;previousChordMidi=[];lastMelodyDegree=null;phrase=null;}const now=ctx.currentTime+.05,notes=chooseChord(),hold=CHORD_HOLD_MIN+Math.random()*CHORD_HOLD_SPREAD;chordPad(notes,now,hold,$('chordInstrument').value);return hold}
+function playNewChord(){const selected=$('tonality').value;if(selected!==activeTonality){activeTonality=selected;progression=[];currentDegree=activeTonality==='minor'?5:0;previousChordMidi=[];lastMelodyDegree=null;phrase=null;}const now=ctx.currentTime+.05,notes=chooseChord(),hold=chordHold();chordPad(notes,now,hold,$('chordInstrument').value);return hold}
 function rememberMelodyPitch(pitch){
  recentMelodyPitches.push(pitch);
  if(recentMelodyPitches.length>3)recentMelodyPitches.shift();
@@ -443,10 +477,9 @@ function exactPlan(events,index=0){
 // to the last note need to fit; that last note can ring over the next chord.
 function repeatFitsBeforeChord(motif,leadDuration){
  if(!ctx)return true;
- const ds=1+3*(1-mix('density'));
  let needed=leadDuration+.15;
  for(const event of motif.slice(0,-1)){
-   const role=pitchRole(event.pitch),lo=role==='passing'?.5:1.5*ds,hi=role==='passing'?1.28:2.5*ds+.06;
+   const role=pitchRole(event.pitch),[lo,hi]=durationLimits(role);
    needed+=role===event.role?Math.max(lo,Math.min(hi,event.duration)):hi;
  }
  return ctx.currentTime+needed<nextChordAt;
@@ -533,10 +566,20 @@ function quarterSecondHumanize(base,spread=.03){
  // Humanisation is deliberately one-sided: notes may sit slightly late, never early.
  return Math.max(.2,base+Math.random()*spread);
 }
+function maxChordToneDuration(){return 2.5*(1+3*(1-mix('density')));}
+function durationLimits(role){return role==='passing'?[.5,1.28]:[.5,maxChordToneDuration()+.06];}
 function chordToneDuration(){
- const base=pickWeighted([1.5,1.75,2,2.25,2.5]);
- const densityScale=1+3*(1-mix('density'));
- return quarterSecondHumanize(base*densityScale,.06);
+ const max=maxChordToneDuration(),span=max-.5;
+ // Interpolate the agreed weights across the whole density-dependent span.
+ // At 100% density: 0.5..2.5, peak 1.75. At lower density the peak
+ // moves towards longer notes but the minimum remains 0.5.
+ const weights=[1,2,3,4,6,9,7,5,3],options=[];
+ for(let v=.5;v<=max+1e-8;v+=.25){
+   const index=Math.min(8,8*(v-.5)/span),lo=Math.floor(index),hi=Math.min(8,lo+1);
+   options.push({v:Math.min(v,max),w:weights[lo]+(weights[hi]-weights[lo])*(index-lo)});
+ }
+ if(max-options.at(-1).v>.00001)options.push({v:max,w:3*(max-options.at(-1).v)/.25});
+ return quarterSecondHumanize(weighted(options),.06);
 }
 function passingToneDuration(){
  const base=pickWeighted([.5,.75,1,1.25]);
@@ -546,14 +589,12 @@ function sequenceDuration(note){
  const source=note.source;
  // Exact rhythm if the transposition retains the note role and current density permits it.
  // Otherwise map the source's relative length into the other role's allowed range.
- const densityScale=1+3*(1-mix('density'));
- const limits=role=>role==='passing'?[.5,1.28]:[1.5*densityScale,2.5*densityScale+.06];
- const [lo,hi]=limits(note.role);
+ const [lo,hi]=durationLimits(note.role);
  if(source.role===note.role)return Math.max(lo,Math.min(hi,source.duration));
- const [a,b]=limits(source.role);
+ const [a,b]=durationLimits(source.role);
  const ratio=Math.max(0,Math.min(1,(source.duration-a)/(b-a)));
- const base=note.role==='passing'?Math.round((.5+ratio*.75)*4)/4:
-   Math.round((1.5+ratio)*4)/4*densityScale;
+ const max=note.role==='passing'?1.25:maxChordToneDuration();
+ const base=Math.max(.5,Math.min(max,Math.round((.5+ratio*(max-.5))*4)/4));
  return quarterSecondHumanize(base,note.role==='passing'?.03:.06);
 }
 // Session-only motif memory. Time is accumulated from played note durations so
@@ -735,9 +776,7 @@ function chooseRecallNote(){
 function recallDuration(note){
  // Retain rhythmic proportions, gently stretch some recalls, and respect the
  // designated duration range at the current density (also after a role change).
- const ds=1+3*(1-mix('density'));
- const lo=note.role==='passing'?.5:1.5*ds;
- const hi=note.role==='passing'?1.28:2.5*ds+.06;
+ const [lo,hi]=durationLimits(note.role);
  const base=sequenceDuration(note);
  return Math.max(lo,Math.min(hi,base*note.recallStretch));
 }
@@ -788,8 +827,14 @@ function scheduleMelody(delay=0){
    const kind=$('melodyInstrument').value,onset=ctx.currentTime+.03;
    const harmonised=note.parallelPitch!==undefined;
    // Compensate both voices rather than compressing their shared melody bus.
-   melodyTone(kind,note.pitch,onset,note.duration,note.level*(harmonised?HARMONISED_LEAD_LEVEL:1));
-   if(harmonised)melodyTone(kind,note.parallelPitch,onset,note.duration,note.level*PARALLEL_LEVEL);
+   const layer=kind==='piano'?pianoLayer():null;
+   melodyTone(kind,note.pitch,onset,note.duration,note.level*(harmonised?HARMONISED_LEAD_LEVEL:1),layer);
+   // The same selected velocity layer for the pair preserves the agreed gain
+   // balance. Lead onset and onset-to-onset scheduling are never moved.
+   if(harmonised){
+     const stagger=Math.random()<.60?.03+Math.random()*.05:0;
+     melodyTone(kind,note.parallelPitch,onset+stagger,note.duration,note.level*PARALLEL_LEVEL,layer);
+   }
    // Duration measures onset-to-onset. The envelope independently supplies a small overlap.
    scheduleMelody(note.duration);
  },Math.max(0,delay)*1000);
@@ -804,18 +849,66 @@ function scheduleChords(){
  if(lastPitch===null)scheduleMelody(.03);
  timers.chords=setTimeout(()=>{if(running)scheduleChords();},wait*1000);
 }
-function makeNoise(){const len=ctx.sampleRate*3,buf=ctx.createBuffer(1,len,ctx.sampleRate),d=buf.getChannelData(0);let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;for(let i=0;i<len;i++){let w=Math.random()*2-1;b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.1538526;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;d[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.08;b6=w*.115926;}noiseSrc=ctx.createBufferSource();noiseSrc.buffer=buf;noiseSrc.loop=true;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=4500;noiseGain=ctx.createGain();noiseGain.gain.value=mix('noise')*NOISE_TRIM;noiseSrc.connect(lp);lp.connect(noiseGain);noiseGain.connect(masterNode);noiseSrc.start();}
+function noiseWeights(value){
+ const p=Math.max(0,Math.min(100,value))/50;
+ return p<=1?[Math.cos(p*Math.PI/2),Math.sin(p*Math.PI/2),0]:[0,Math.cos((p-1)*Math.PI/2),Math.sin((p-1)*Math.PI/2)];
+}
+function setNoiseColour(immediate=false){
+ const w=noiseWeights(val('noiseColour'));
+ noiseVoices.forEach((v,i)=>{if(immediate)v.gain.gain.value=w[i];else v.gain.gain.setTargetAtTime(w[i],ctx.currentTime,.07);});
+}
+function makeNoise(){
+ const sr=ctx.sampleRate,len=Math.floor(sr*12),fade=Math.floor(sr*.2);
+ const buffers=['white','pink','brown'].map(()=>ctx.createBuffer(1,len,sr));
+ const data=buffers.map(b=>b.getChannelData(0));
+ let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0,brown=0;
+ const leak=Math.exp(-2*Math.PI*18/sr);
+ for(let i=0;i<len;i++){
+   data[0][i]=Math.random()*2-1;
+   const w=Math.random()*2-1;
+   b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.1538526;
+   b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;
+   data[1][i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.08;b6=w*.115926;
+   brown=leak*brown+(Math.random()*2-1)*(1-leak);data[2][i]=brown;
+ }
+ // Calibrate approximate audible-band RMS (80 Hz–4.5 kHz) against the
+ // proven pink level. This is not an assertion of equal perceived loudness.
+ const metric=a=>{
+   let low=0,hi=0,sum=0;
+   const lp=1-Math.exp(-2*Math.PI*4500/sr),hp=1-Math.exp(-2*Math.PI*80/sr);
+   for(const v of a){low+=lp*(v-low);hi+=hp*(low-hi);sum+=(low-hi)**2;}
+   return Math.sqrt(sum/a.length);
+ };
+ const target=metric(data[1]);
+ noiseGain=ctx.createGain();noiseGain.gain.value=mix('noise')*NOISE_TRIM;
+ const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=4500;lp.Q.value=.35;
+ lp.connect(noiseGain);noiseGain.connect(masterNode);
+ noiseVoices=data.map((a,i)=>{
+   let mean=0;for(const x of a)mean+=x;mean/=a.length;
+   let gain=i===1?1:target/Math.max(.000001,metric(a));
+   // Static buffer headroom; never hard-clip a noise colour.
+   let peak=0;for(const x of a)peak=Math.max(peak,Math.abs(x-mean));
+   gain=Math.min(gain,.98/Math.max(.000001,peak));
+   for(let j=0;j<len;j++)a[j]=(a[j]-mean)*gain;
+   for(let j=0;j<fade;j++){const x=j/(fade-1);a[len-fade+j]=a[len-fade+j]*(1-x)+a[j]*x;}
+   const source=ctx.createBufferSource(),g=ctx.createGain();
+   source.buffer=buffers[i];source.loop=true;source.loopStart=fade/sr;source.loopEnd=len/sr;
+   source.connect(g);g.connect(lp);return {source,gain:g};
+ });
+ setNoiseColour(true);const t=ctx.currentTime+.02;noiseVoices.forEach(v=>v.source.start(t,fade/sr));
+}
 async function start(){
  if(loading)return;
  if(running){stop();return;}
  loading=true;$('play').disabled=true;$('reset').disabled=true;
- status('LOADING SOUNDS','#d8bd82');$('msg').textContent='Loading local SoundFont instruments…';
+ status('LOADING SOUNDS','#d8bd82');$('msg').textContent='Loading local instruments…';
  try{
    if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();
    // Resume within the user gesture for Android/iOS autoplay rules.
    await ctx.resume();
    const parsed=await STILLSoundFont.load();
    soundFont=STILLSoundFont.bank(ctx,parsed);
+   pianoBank=await STILLPiano.bank(ctx,(n,total)=>{$('msg').textContent='Preparing Salamander piano '+Math.round(n/total*100)+'%';});
    if(!masterNode){
      masterNode=ctx.createGain();masterNode.gain.value=1;masterNode.connect(ctx.destination);
      chordBus=ctx.createGain();chordBus.gain.value=mix('chordLevel')*MUSIC_TRIM;chordBus.connect(masterNode);
@@ -831,13 +924,13 @@ async function start(){
    melodyScaleKey=null;melodyCount=0;clearSequence(false);parallelEpisode=null;improvParallel=null;parallelSerial=0;
    nextChordAt=Infinity;resetMotifMemory(true);makeNoise();
    status('PLAYING','#d8bd82');$('play').textContent='Ⅱ PAUSE SOUNDSCAPE';
-   $('msg').textContent='Beta 0.8 · SoundFont instruments';scheduleChords();
+   $('msg').textContent='Beta 0.8a · sampled piano & natural timing';scheduleChords();
  }catch(e){
    stop();status('AUDIO ERROR','#e18d79');
-   $('msg').textContent='Could not start audio: '+e.message+'. Check all 0.8 files are uploaded, then retry.';
+   $('msg').textContent='Could not start audio: '+e.message+'. Check all 0.8a files are uploaded, then retry.';
  }finally{loading=false;$('play').disabled=false;$('reset').disabled=false;}
 }
-function stop(){running=false;Object.values(timers).forEach(clearTimeout);timers={};if(noiseSrc){try{noiseSrc.stop();}catch{}noiseSrc=null;}noiseGain=null;soundFont=null;activeChordVoices.clear();clearSequence(false);parallelEpisode=null;improvParallel=null;resetMotifMemory(true);if(ctx){const closing=ctx;ctx=null;masterNode=chordBus=melodyBus=reverbNode=reverbWet=null;closing.close().catch(()=>{});}status('PAUSED','#b8a89a');$('play').textContent='▶ RESUME SOUNDSCAPE';$('msg').textContent='Paused';}
+function stop(){running=false;Object.values(timers).forEach(clearTimeout);timers={};for(const v of noiseVoices){try{v.source.stop();}catch{}}noiseVoices=[];noiseSrc=null;noiseGain=null;soundFont=null;pianoBank=null;activeChordVoices.clear();clearSequence(false);parallelEpisode=null;improvParallel=null;resetMotifMemory(true);if(ctx){const closing=ctx;ctx=null;masterNode=chordBus=melodyBus=reverbNode=reverbWet=null;closing.close().catch(()=>{});}status('PAUSED','#b8a89a');$('play').textContent='▶ RESUME SOUNDSCAPE';$('msg').textContent='Paused';}
 function snapshot(){const s={};ids.forEach(k=>s[k]=$(k).value);return s;}
 function save(){try{localStorage.setItem('still-settings',JSON.stringify(snapshot()));localStorage.setItem('still-preset',activePreset);}catch{}}
 function restore(){
@@ -855,9 +948,9 @@ function restore(){
 }
 function applyPreset(name){
  const presets={
-   allnoise:{tonality:'major',scaleMode:'full',density:0,chordInstrument:'piano',melodyInstrument:'piano',chordLevel:0,melodyLevel:0,noise:32},
-   nonoise:{tonality:'major',scaleMode:'full',density:12,chordInstrument:'piano',melodyInstrument:'piano',chordLevel:100,melodyLevel:55,noise:0},
-   sleep:{tonality:'major',scaleMode:'penta',density:9,chordInstrument:'piano',melodyInstrument:'piano',chordLevel:85,melodyLevel:38,noise:9}
+   allnoise:{tonality:'major',scaleMode:'full',density:0,chordInstrument:'piano',melodyInstrument:'piano',chordLevel:0,melodyLevel:0,noise:32,noiseColour:50},
+   nonoise:{tonality:'major',scaleMode:'full',density:12,chordInstrument:'piano',melodyInstrument:'piano',chordLevel:100,melodyLevel:55,noise:0,noiseColour:50},
+   sleep:{tonality:'major',scaleMode:'penta',density:9,chordInstrument:'piano',melodyInstrument:'piano',chordLevel:85,melodyLevel:38,noise:9,noiseColour:50}
  };
  if(name==='custom'){
    try{const s=JSON.parse(localStorage.getItem('still-custom')||'null');if(s)ids.forEach(k=>$(k).value=s[k]??$(k).value);}catch{}
@@ -872,6 +965,9 @@ function update(){
  $('chordV').textContent=val('chordLevel')+'%';
  $('melodyV').textContent=val('melodyLevel')+'%';
  $('noiseV').textContent=val('noise')+'%';
+ const colour=val('noiseColour');
+ $('noiseColourV').textContent=colour===0?'White':colour===50?'Pink':colour===100?'Brown':colour<50?'White / Pink':'Pink / Brown';
+ if(noiseVoices.length)setNoiseColour();
  if(chordBus)chordBus.gain.setTargetAtTime(mix('chordLevel')*MUSIC_TRIM,ctx.currentTime,.04);
  if(melodyBus)melodyBus.gain.setTargetAtTime(mix('melodyLevel')*MUSIC_TRIM,ctx.currentTime,.04);
  if(noiseGain)noiseGain.gain.setTargetAtTime(mix('noise')*NOISE_TRIM,ctx.currentTime,.04);
