@@ -7,19 +7,23 @@
 <section class="panel"><div class="head"><span class="label">Scale mode</span></div><select id="scaleMode"><option value="full">Full scale · 7 notes</option><option value="penta">Pentatonic · 5 notes</option></select></section>
 <section class="panel"><div class="head"><span class="label">Global density</span><span id="densityVal" class="value">12%</span></div><input id="density" type="range" min="0" max="100" value="12"><div class="scale"><span>LONG NOTES</span><span>GENTLE</span><span>SHORT NOTES</span></div></section>
 <section class="panel"><div class="head"><span class="label">Presets</span><span id="presetName" class="value">Custom</span></div><div class="presetRow"><button class="smallbtn" data-preset="allnoise">ALL NOISE</button><button class="smallbtn" data-preset="nonoise">NO NOISE</button><button class="smallbtn" data-preset="sleep">SLEEP</button><button class="smallbtn" data-preset="custom">CUSTOM</button></div></section>
-<section class="panel"><div class="head"><span class="label">Chord instrument</span><span class="value">HARMONIC BED · ONE OCTAVE LOWER</span></div><select id="chordInstrument"><option value="piano">Salamander piano</option><option value="synth">Soft synth pad</option><option value="violin">Violin</option><option value="harp">Harp</option><option value="steel">Steel-string guitar</option></select></section>
-<section class="panel"><div class="head"><span class="label">Melody instrument</span></div><select id="melodyInstrument"><option value="piano">Salamander piano</option><option value="violin">Violin</option><option value="harp">Harp</option><option value="steel">Steel-string guitar</option></select></section>
+<section class="panel"><div class="head"><span class="label">Chord instrument</span><span class="value">HARMONIC BED · ONE OCTAVE LOWER</span></div><select id="chordInstrument"><option value="piano">Salamander piano</option><option value="synth">Soft synth pad</option><option value="strings">String ensemble</option><option value="harp">Harp</option><option value="steel">Steel-string guitar</option></select></section>
+<section class="panel"><div class="head"><span class="label">Melody instrument</span></div><select id="melodyInstrument"><option value="piano">Salamander piano</option><option value="violin">Solo violin</option><option value="harp">Harp</option><option value="steel">Steel-string guitar</option></select></section>
 <section class="panel"><div class="head"><span class="label">Chord volume</span><span id="chordV" class="value">100%</span></div><input id="chordLevel" type="range" min="0" max="100" value="100"><div class="scale"><span>OFF</span><span>FULL</span></div></section>
 <section class="panel"><div class="head"><span class="label">Melody volume</span><span id="melodyV" class="value">55%</span></div><input id="melodyLevel" type="range" min="0" max="100" value="55"><div class="scale"><span>OFF</span><span>FULL</span></div></section>
 <section class="panel"><div class="head"><span class="label">Noise colour</span><span id="noiseColourV" class="value">Pink</span></div><input id="noiseColour" type="range" min="0" max="100" value="50" aria-label="Noise colour"><div class="scale"><span>WHITE</span><span>PINK</span><span>BROWN</span></div></section>
 <section class="panel noisePanel"><div class="head"><span class="label">Noise volume</span><span id="noiseV" class="value">6%</span></div><input id="noise" type="range" min="0" max="100" value="6"><div class="scale"><span>OFF</span><span>SUBTLE</span><span>SOFT BED</span></div></section>
-<div class="buttons"><button id="play" class="btn">▶ BEGIN SOUNDSCAPE</button><button id="reset" class="btn secondary">RESET</button></div><div id="msg" class="msg">Beta 0.8a · sampled piano &amp; natural timing</div><div class="installTip" id="installTip">For installation: open Chrome menu → Add to Home screen / Install app.</div><div class="foot">GENERATIVE · NON-REPEATING · NO BEAT</div></main>
-<script src="soundfont.js"></script>
+<div class="buttons"><button id="play" class="btn">▶ BEGIN SOUNDSCAPE</button><button id="reset" class="btn secondary">RESET</button></div><div id="msg" class="msg">Beta 0.8b · sampled instruments</div><div class="installTip" id="installTip">For installation: open Chrome menu → Add to Home screen / Install app.</div><div class="foot">GENERATIVE · NON-REPEATING · NO BEAT</div></main>
+<script src="instruments.js"></script>
 <script src="piano.js"></script>
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
-let ctx=null,masterNode=null,chordBus=null,melodyBus=null,reverbNode=null,reverbWet=null,noiseSrc=null,noiseGain=null,running=false,timers={},activePreset='custom',activeTonality='major',soundFont=null,pianoBank=null,loading=false,noiseVoices=[];
+let ctx=null,masterNode=null,chordBus=null,melodyBus=null,reverbNode=null,reverbWet=null,noiseSrc=null,noiseGain=null,running=false,timers={},activePreset='custom',activeTonality='major',pianoBank=null,loading=false,noiseVoices=[];
+const banks=new Map(),pendingBanks=new Map(),pendingSelections=new Map();
+let activeChordInstrument='piano',activeMelodyInstrument='piano',audioSession=0;
+const instruments={piano:'Salamander piano',synth:'Soft synth pad',...STILLInstruments.names};
+const playingMessage='Beta 0.8b · sampled instruments';
 const ids=['tonality','scaleMode','density','chordInstrument','melodyInstrument','chordLevel','melodyLevel','noise','noiseColour'];
 const MUSIC_TRIM=.82,NOISE_TRIM=.055,SAMPLE_MELODY_TRIM=1.5,SAMPLE_CHORD_TRIM=1.25;
 const CHORD_HOLD_MIN=8,CHORD_HOLD_MAX=19;
@@ -151,13 +155,14 @@ function pianoLayer(chord=false){
  return weighted(weights.map((w,i)=>({v:i+2,w})));
 }
 function instrumentSource(kind,n,pad=false,layer=null){
- return kind==='piano'?pianoBank.source(n,layer??pianoLayer(pad)):soundFont.source(kind,n,pad);
+ return kind==='piano'?pianoBank.source(n,layer??pianoLayer(pad)):banks.get(kind).source(n);
 }
 function melodyTone(kind,n,t,duration,level=1,layer=null){
+ if(kind==='steel')n-=12; // Entire guitar melody (including upper parallels) drops one octave.
  const peak=level*.075*SAMPLE_MELODY_TRIM;if(!peak)return;
  const out=ctx.createGain(),filter=ctx.createBiquadFilter(),source=instrumentSource(kind,n,false,layer);
- const attack=kind==='violin'?Math.min(.35,duration*.24):(kind==='piano'?.012:.025);
- const tail=kind==='piano'?.85:kind==='violin'?.36:.28;
+ const attack=kind==='violin'?Math.min(.16,duration*.20):(kind==='piano'?.012:.025);
+ const tail=kind==='piano'?.85:kind==='violin'?.7:.65;
  const hold=Math.max(.035,duration-attack+.035),releaseAt=t+attack+hold;
  const end=releaseAt+tail;
  filter.type='lowpass';filter.Q.value=.35;
@@ -173,18 +178,9 @@ function melodyTone(kind,n,t,duration,level=1,layer=null){
  if(floor<1)out.gain.linearRampToValueAtTime(sustain,t+attack+Math.min(hold,.8));
  out.gain.setValueAtTime(sustain,releaseAt);
  out.gain.exponentialRampToValueAtTime(.0001,end);
- let vibrato=null,depth=null;
- if(kind==='violin'){
-   vibrato=ctx.createOscillator();depth=ctx.createGain();
-   vibrato.frequency.value=4.7;depth.gain.value=5;
-   vibrato.connect(depth);depth.connect(source.detune);
-   vibrato.start(t);vibrato.stop(end+.02);
- }
+ // The solo violin recording already has natural vibrato.
  source.start(t);source.stop(end+.02);
- source.onended=()=>{
-   source.disconnect();filter.disconnect();out.disconnect();
-   if(vibrato){vibrato.disconnect();depth.disconnect();}
- };
+ source.onended=()=>{source.disconnect();filter.disconnect();out.disconnect();};
 }
 // Common chord tones keep their sample-loop phase and signal path rather than
 // restarting the sample; the established chord gain dip remains unchanged.
@@ -194,11 +190,12 @@ const COMMON_TONE_DEPTH=.25,COMMON_TONE_DIP_TIME=.35;
 function createChordVoice(pitch,t,kind){
  const out=ctx.createGain(),filter=ctx.createBiquadFilter(),trim=ctx.createGain();
  routeWithReverb(out,chordBus);
- const attack=kind==='piano'?.035:CHORD_ATTACK;
- const peak=kind==='piano'?CHORD_PEAK*.82:CHORD_PEAK;
+ const plucked=kind==='piano'||kind==='harp'||kind==='steel';
+ const attack=plucked?.035:CHORD_ATTACK;
+ const peak=plucked?CHORD_PEAK*.82:CHORD_PEAK;
  trim.gain.value=kind==='synth'?1:SAMPLE_CHORD_TRIM;
  filter.type='lowpass';filter.Q.value=.35;
- filter.frequency.value=kind==='piano'?4400:kind==='violin'?1250:kind==='harp'?1050:kind==='steel'?900:850;
+ filter.frequency.value=kind==='piano'?4400:kind==='strings'?2600:kind==='harp'?4400:kind==='steel'?3800:850;
  filter.connect(trim);trim.connect(out);
  const nodes=[],gains=[];
  if(kind==='synth'){
@@ -263,7 +260,7 @@ function chordPad(notes,t,hold,kind){
    if(roll)offset+=.05+Math.random()*.07;
  }
 }
-function playNewChord(){const selected=$('tonality').value;if(selected!==activeTonality){activeTonality=selected;progression=[];currentDegree=activeTonality==='minor'?5:0;previousChordMidi=[];lastMelodyDegree=null;phrase=null;}const now=ctx.currentTime+.05,notes=chooseChord(),hold=chordHold();chordPad(notes,now,hold,$('chordInstrument').value);return hold}
+function playNewChord(){const selected=$('tonality').value;if(selected!==activeTonality){activeTonality=selected;progression=[];currentDegree=activeTonality==='minor'?5:0;previousChordMidi=[];lastMelodyDegree=null;phrase=null;}const now=ctx.currentTime+.05,notes=chooseChord(),hold=chordHold();chordPad(notes,now,hold,activeChordInstrument);return hold}
 function rememberMelodyPitch(pitch){
  recentMelodyPitches.push(pitch);
  if(recentMelodyPitches.length>3)recentMelodyPitches.shift();
@@ -282,6 +279,7 @@ function chordToneMemoryCost(pitch){
 function isChordPitch(p){return currentChordMidi.some(n=>pitchClass(n)===pitchClass(p));}
 function pitchRole(p){return isChordPitch(p)?'chord':'passing';}
 function wantedRole(){return lastPitch===null||lastWasNonChord?'chord':'passing';}
+function melodyRangeCap(){return activeMelodyInstrument==='violin'?84:activeMelodyInstrument==='steel'?85:Infinity;}
 function pitchPool(classes=scale()){
  const low=minorMode()?69:72,high=low+12,notes=[];
  for(let p=low;p<=high;p++)if(classes.includes(pitchClass(p)))notes.push(p);
@@ -344,7 +342,7 @@ function beginDirectionalPhrase(start,notes){
    touchedHigh:false,touchedLow:false,complete:false,notesPlayed:0,id:++phraseSerial};
 }
 function checkScaleChange(){
- const key=(minorMode()?'minor':'major')+'-'+$('scaleMode').value;
+ const key=(minorMode()?'minor':'major')+'-'+$('scaleMode').value+'-'+melodyRangeCap();
  if(key===melodyScaleKey)return;
  melodyScaleKey=key;phrase=null;recentMelodyEvents=[];parallelEpisode=null;improvParallel=null;clearSequence(false);resetMotifMemory(false);
  pendingNeighbour=false;
@@ -361,7 +359,7 @@ function melodyCandidates(role,prev=lastPitch,history=recentMelodyPitches,needsN
  // A small guard band at the edges gives variety a way out of two-tone cycles.
  // Five semitones rather than four at either edge; the preferred octave is unchanged.
  const extended=[];
- for(let p=low-5;p<=high+5;p++)if(SCALE.includes(pitchClass(p)))extended.push(p);
+ for(let p=low-5;p<=Math.min(high+5,melodyRangeCap());p++)if(SCALE.includes(pitchClass(p)))extended.push(p);
  const choose=notes=>notes.filter(p=>pitchRole(p)===role&&!history.includes(p));
   // Pentatonic is preferred. For strict alternation, a missing role/neighbor can require
  // a diatonic note outside that five-note subset. Never introduce a chromatic pitch.
@@ -824,7 +822,7 @@ function scheduleMelody(delay=0){
  timers.melody=setTimeout(()=>{
    if(!running)return;
    const note=nextMelodyEvent();
-   const kind=$('melodyInstrument').value,onset=ctx.currentTime+.03;
+   const kind=activeMelodyInstrument,onset=ctx.currentTime+.03;
    const harmonised=note.parallelPitch!==undefined;
    // Compensate both voices rather than compressing their shared melody bus.
    const layer=kind==='piano'?pianoLayer():null;
@@ -897,18 +895,77 @@ function makeNoise(){
  });
  setNoiseColour(true);const t=ctx.currentTime+.02;noiseVoices.forEach(v=>v.source.start(t,fade/sr));
 }
+function migrateInstrumentSettings(){
+ if(!$('chordInstrument').value||$('chordInstrument').value==='violin')$('chordInstrument').value='strings';
+ if(!$('melodyInstrument').value)$('melodyInstrument').value='piano';
+}
+function ensureInstrument(kind,session){
+ if(kind==='synth'||banks.has(kind))return Promise.resolve();
+ if(pendingBanks.has(kind))return pendingBanks.get(kind);
+ const c=ctx;
+ const progress=(n,total)=>{if(session===audioSession&&(loading||$('chordInstrument').value===kind||$('melodyInstrument').value===kind))$('msg').textContent='Preparing '+instruments[kind]+' '+Math.round(n/total*100)+'%';};
+ const job=(kind==='piano'?STILLPiano.bank(c,progress):STILLInstruments.bank(c,kind,progress)).then(bank=>{
+  if(session!==audioSession||ctx!==c)return;
+  banks.set(kind,bank);if(kind==='piano')pianoBank=bank;
+ }).finally(()=>{if(pendingBanks.get(kind)===job)pendingBanks.delete(kind);});
+ pendingBanks.set(kind,job);
+ return job;
+}
+function instrumentMessage(){
+ const pending=[...new Set(pendingSelections.values())];
+ $('msg').textContent=pending.length?'Preparing '+pending.map(k=>instruments[k]).join(' / ')+'…':playingMessage;
+}
+function requestInstrumentChanges(){
+ if(!running)return;
+ const session=audioSession;
+ let changed=false;
+ for(const part of ['chord','melody']){
+  const id=part+'Instrument',kind=$(id).value;
+  const active=part==='chord'?activeChordInstrument:activeMelodyInstrument;
+  if(kind===active){
+   if(pendingSelections.delete(part))changed=true;
+   continue;
+  }
+  if(kind==='synth'||banks.has(kind)){
+   pendingSelections.delete(part);changed=true;
+   if(part==='chord')activeChordInstrument=kind;else activeMelodyInstrument=kind;
+   continue;
+  }
+  if(pendingSelections.get(part)===kind)continue;
+  pendingSelections.set(part,kind);changed=true;
+  ensureInstrument(kind,session).then(()=>{
+   if(session!==audioSession||!running||$(id).value!==kind||pendingSelections.get(part)!==kind)return;
+   pendingSelections.delete(part);
+   if(part==='chord')activeChordInstrument=kind;else activeMelodyInstrument=kind;
+   instrumentMessage();
+  },e=>{
+   if(session!==audioSession||!running||$(id).value!==kind||pendingSelections.get(part)!==kind)return;
+   pendingSelections.delete(part);
+   $(id).value=part==='chord'?activeChordInstrument:activeMelodyInstrument;
+   save();$('msg').textContent='Could not load '+instruments[kind]+': '+e.message;
+  });
+ }
+ if(changed)instrumentMessage();
+}
 async function start(){
  if(loading)return;
  if(running){stop();return;}
  loading=true;$('play').disabled=true;$('reset').disabled=true;
+ const session=++audioSession;
  status('LOADING SOUNDS','#d8bd82');$('msg').textContent='Loading local instruments…';
  try{
    if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();
    // Resume within the user gesture for Android/iOS autoplay rules.
    await ctx.resume();
-   const parsed=await STILLSoundFont.load();
-   soundFont=STILLSoundFont.bank(ctx,parsed);
-   pianoBank=await STILLPiano.bank(ctx,(n,total)=>{$('msg').textContent='Preparing Salamander piano '+Math.round(n/total*100)+'%';});
+   // Load only the instruments requested; while decoding a replacement during
+   // playback, the prior instrument remains active and audible.
+   migrateInstrumentSettings();
+   let chordKind,melodyKind;
+   do{
+    chordKind=$('chordInstrument').value;melodyKind=$('melodyInstrument').value;
+    for(const kind of new Set([chordKind,melodyKind]))await ensureInstrument(kind,session);
+   }while(chordKind!==$('chordInstrument').value||melodyKind!==$('melodyInstrument').value);
+   activeChordInstrument=chordKind;activeMelodyInstrument=melodyKind;
    if(!masterNode){
      masterNode=ctx.createGain();masterNode.gain.value=1;masterNode.connect(ctx.destination);
      chordBus=ctx.createGain();chordBus.gain.value=mix('chordLevel')*MUSIC_TRIM;chordBus.connect(masterNode);
@@ -924,23 +981,23 @@ async function start(){
    melodyScaleKey=null;melodyCount=0;clearSequence(false);parallelEpisode=null;improvParallel=null;parallelSerial=0;
    nextChordAt=Infinity;resetMotifMemory(true);makeNoise();
    status('PLAYING','#d8bd82');$('play').textContent='Ⅱ PAUSE SOUNDSCAPE';
-   $('msg').textContent='Beta 0.8a · sampled piano & natural timing';scheduleChords();
+   $('msg').textContent='Beta 0.8b · sampled instruments';scheduleChords();
  }catch(e){
    stop();status('AUDIO ERROR','#e18d79');
-   $('msg').textContent='Could not start audio: '+e.message+'. Check all 0.8a files are uploaded, then retry.';
+   $('msg').textContent='Could not start audio: '+e.message+'. Check all 0.8b files are uploaded, then retry.';
  }finally{loading=false;$('play').disabled=false;$('reset').disabled=false;}
 }
-function stop(){running=false;Object.values(timers).forEach(clearTimeout);timers={};for(const v of noiseVoices){try{v.source.stop();}catch{}}noiseVoices=[];noiseSrc=null;noiseGain=null;soundFont=null;pianoBank=null;activeChordVoices.clear();clearSequence(false);parallelEpisode=null;improvParallel=null;resetMotifMemory(true);if(ctx){const closing=ctx;ctx=null;masterNode=chordBus=melodyBus=reverbNode=reverbWet=null;closing.close().catch(()=>{});}status('PAUSED','#b8a89a');$('play').textContent='▶ RESUME SOUNDSCAPE';$('msg').textContent='Paused';}
+function stop(){running=false;Object.values(timers).forEach(clearTimeout);timers={};for(const v of noiseVoices){try{v.source.stop();}catch{}}noiseVoices=[];noiseSrc=null;noiseGain=null;audioSession++;banks.clear();pendingBanks.clear();pendingSelections.clear();pianoBank=null;activeChordVoices.clear();clearSequence(false);parallelEpisode=null;improvParallel=null;resetMotifMemory(true);if(ctx){const closing=ctx;ctx=null;masterNode=chordBus=melodyBus=reverbNode=reverbWet=null;closing.close().catch(()=>{});}status('PAUSED','#b8a89a');$('play').textContent='▶ RESUME SOUNDSCAPE';$('msg').textContent='Paused';}
 function snapshot(){const s={};ids.forEach(k=>s[k]=$(k).value);return s;}
 function save(){try{localStorage.setItem('still-settings',JSON.stringify(snapshot()));localStorage.setItem('still-preset',activePreset);}catch{}}
 function restore(){
  try{
    const s=JSON.parse(localStorage.getItem('still-settings')||'null');
    if(s){
-     ids.forEach(k=>{if(s[k]!==undefined)$(k).value=s[k];});
+     ids.forEach(k=>{if(s[k]!==undefined)$(k).value=k==='chordInstrument'&&s[k]==='violin'?'strings':s[k];});
      // Migrate settings saved by earlier 0.7 builds.
      if(s.tonality===undefined&&s.gravity!==undefined)$('tonality').value=+s.gravity>=55?'minor':'major';
-     if(s.chordInstrument===undefined&&s.instrument){$('chordInstrument').value=s.instrument;$('melodyInstrument').value=s.instrument;}
+     if(s.chordInstrument===undefined&&s.instrument){$('chordInstrument').value=s.instrument==='violin'?'strings':s.instrument;$('melodyInstrument').value=s.instrument;}
      if(s.melodyLevel===undefined&&s.chordLevel!==undefined)$('melodyLevel').value=s.chordLevel;
    }
    activePreset=localStorage.getItem('still-preset')||'custom';
@@ -953,7 +1010,7 @@ function applyPreset(name){
    sleep:{tonality:'major',scaleMode:'penta',density:9,chordInstrument:'piano',melodyInstrument:'piano',chordLevel:85,melodyLevel:38,noise:9,noiseColour:50}
  };
  if(name==='custom'){
-   try{const s=JSON.parse(localStorage.getItem('still-custom')||'null');if(s)ids.forEach(k=>$(k).value=s[k]??$(k).value);}catch{}
+   try{const s=JSON.parse(localStorage.getItem('still-custom')||'null');if(s)ids.forEach(k=>$(k).value=k==='chordInstrument'&&s[k]==='violin'?'strings':s[k]??$(k).value);}catch{}
    activePreset='custom';
  }else{
    Object.keys(presets[name]).forEach(k=>$(k).value=presets[name][k]);activePreset=name;
@@ -961,6 +1018,7 @@ function applyPreset(name){
  update();save();
 }
 function update(){
+ migrateInstrumentSettings();requestInstrumentChanges();
  $('densityVal').textContent=val('density')+'%';
  $('chordV').textContent=val('chordLevel')+'%';
  $('melodyV').textContent=val('melodyLevel')+'%';
