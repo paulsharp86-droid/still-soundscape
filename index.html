@@ -9,14 +9,14 @@
 <section class="panel"><div class="head"><span class="label">Global density</span><span id="densityVal" class="value">12%</span></div><input id="density" type="range" min="0" max="100" value="12"><div class="scale"><span>LONG NOTES</span><span>GENTLE</span><span>SHORT NOTES</span></div></section>
 <section class="panel"><div class="head"><span class="label">Presets</span><span id="presetName" class="value">Custom</span></div><div class="presetRow"><button class="smallbtn" data-preset="allnoise">ALL NOISE</button><button class="smallbtn" data-preset="nonoise">NO NOISE</button><button class="smallbtn" data-preset="sleep">SLEEP</button><button class="smallbtn" data-preset="custom">CUSTOM</button></div></section>
 <section class="panel"><div class="head"><span class="label">Chord instrument</span><span class="value">HARMONIC BED · ONE OCTAVE LOWER</span></div><select id="chordInstrument"><option value="piano">Salamander piano</option><option value="strings">String ensemble</option><option value="harp">Harp</option><option value="steel">Steel-string guitar</option><option value="nylon">Nylon-string guitar</option></select></section>
-<section class="panel"><div class="head"><span class="label">Melody mode</span></div><select id="melodyMode"><option value="improv">Improvised</option><option value="arp">Arpeggiated</option></select></section>
+<section class="panel"><div class="head"><span class="label">Melody mode</span></div><select id="melodyMode"><option value="improv">Improvised</option><option value="arp">Arpeggiated</option><option value="auto">Automatic</option></select><div id="autoNow" class="msg" style="display:none;margin-top:8px"></div></section>
 <section class="panel"><div class="head"><span class="label">Melody instrument</span></div><select id="melodyInstrument"><option value="piano">Salamander piano</option><option value="violin">Solo violin</option><option value="harp">Harp</option><option value="steel">Steel-string guitar</option><option value="nylon">Nylon-string guitar</option></select></section>
 <section class="panel" id="chordLayer"><div class="head layer-head"><span class="label">Chords</span><span id="chordV" class="value">100%</span><label class="switch"><input type="checkbox" id="chordOn" checked aria-label="Chords enabled"><span id="chordOnText">ON</span></label></div><input id="chordLevel" type="range" min="0" max="100" value="100"><div class="scale"><span>OFF</span><span>FULL</span></div></section>
 <section class="panel" id="melodyLayer"><div class="head layer-head"><span class="label">Melody</span><span id="melodyV" class="value">55%</span><label class="switch"><input type="checkbox" id="melodyOn" checked aria-label="Melody enabled"><span id="melodyOnText">ON</span></label></div><input id="melodyLevel" type="range" min="0" max="100" value="55"><div class="scale"><span>OFF</span><span>FULL</span></div></section>
 <section class="panel" id="padLayer"><div class="head layer-head"><span class="label">Synth pad</span><span id="padV" class="value">50%</span><label class="switch"><input type="checkbox" id="padOn" aria-label="Synth pad enabled"><span id="padOnText">OFF</span></label></div><input id="padLevel" type="range" min="0" max="100" value="50" aria-label="Synth pad volume"><div class="scale"><span>OFF</span><span>FULL</span></div></section>
 <section class="panel"><div class="head"><span class="label">Noise colour</span><span id="noiseColourV" class="value">Pink</span></div><input id="noiseColour" type="range" min="0" max="100" value="50" aria-label="Noise colour"><div class="scale"><span>WHITE</span><span>PINK</span><span>BROWN</span></div></section>
 <section class="panel noisePanel" id="noiseLayer"><div class="head layer-head"><span class="label">Noise</span><span id="noiseV" class="value">6%</span><label class="switch"><input type="checkbox" id="noiseOn" checked aria-label="Noise enabled"><span id="noiseOnText">ON</span></label></div><input id="noise" type="range" min="0" max="100" value="6"><div class="scale"><span>OFF</span><span>SUBTLE</span><span>SOFT BED</span></div></section>
-<div class="buttons"><button id="play" class="btn">▶ BEGIN SOUNDSCAPE</button><button id="reset" class="btn secondary">RESET</button></div><div id="msg" class="msg">Beta 0.8c · layers & arpeggios</div><div class="installTip" id="installTip">For installation: open Chrome menu → Add to Home screen / Install app.</div><div class="foot">GENERATIVE · SOUNDSCAPE</div></main>
+<div class="buttons"><button id="play" class="btn">▶ BEGIN SOUNDSCAPE</button><button id="reset" class="btn secondary">RESET</button></div><div id="msg" class="msg">Beta 0.8d · automatic melody & harp</div><div class="installTip" id="installTip">For installation: open Chrome menu → Add to Home screen / Install app.</div><div class="foot">GENERATIVE · SOUNDSCAPE</div></main>
 <script src="instruments.js"></script>
 <script src="piano.js"></script>
 <script>
@@ -26,8 +26,11 @@ let ctx=null,masterNode=null,chordBus=null,melodyBus=null,padBus=null,violinExtr
 const banks=new Map(),pendingBanks=new Map(),pendingSelections=new Map();
 let activeChordInstrument='piano',activeMelodyInstrument='piano',activeMelodyMode='improv',audioSession=0;
 let chordStartedAt=0,chordSerial=0,arpChordSerial=-1,arpLast=null;
+let arpMotion={dir:0,lock:0},harpState=null,soundingChordInstrument='piano';
+let selectedMode='improv',autoStarter=null,autoPlan=null,autoEndSerial=0,autoOverride=null;
+const AUTO_INSTRUMENTS=['piano','violin','harp','steel','nylon'];
 const instruments={piano:'Salamander piano',synth:'Soft synth pad',...STILLInstruments.names};
-const playingMessage='Beta 0.8c · layers & arpeggios';
+const playingMessage='Beta 0.8d · automatic melody & harp';
 const ids=['tonality','scaleMode','density','chordInstrument','melodyInstrument','chordLevel','melodyLevel','noise','noiseColour','padLevel','chordOn','melodyOn','padOn','noiseOn','melodyMode'];
 const MUSIC_TRIM=.82,NOISE_TRIM=.055,SAMPLE_MELODY_TRIM=1.5,SAMPLE_CHORD_TRIM=1.25;
 const CHORD_HOLD_MIN=8,CHORD_HOLD_MAX=19;
@@ -273,10 +276,12 @@ function chordPad(notes,t,hold,kind,voices=activeChordVoices,bus=chordBus,allowR
 }
 // Direction changes gradually over the available chord-tone ladder. Forced
 // inward motion at the endpoints prevents repeated boundary notes.
-function nextArpIndex(i,count){
+function nextArpIndex(i,count,motion){
  if(count<=1)return 0;
- if(i<=0)return 1;if(i>=count-1)return count-2;
- return i+(Math.random()<.9-.8*i/(count-1)?1:-1);
+ let dir=i<=0?1:i>=count-1?-1:motion.lock>0?motion.dir:(Math.random()<.9-.8*i/(count-1)?1:-1);
+ if(dir!==motion.dir){motion.dir=dir;motion.lock=4;}
+ else if(motion.lock>0)motion.lock--;
+ return i+dir;
 }
 function harpLadder(deg){
  const tones=diatonicSeventh(deg);
@@ -284,47 +289,72 @@ function harpLadder(deg){
  const base=tones.map(p=>p+shift);
  return [...base,...base.map(p=>p+12),base[0]+24];
 }
-function harpPluck(p,t){
+function harpPluck(p,t,level=1){
  const source=instrumentSource('harp',p,true,null,true),f=ctx.createBiquadFilter(),out=ctx.createGain();
  f.type='lowpass';f.Q.value=.35;f.frequency.value=4400;
  source.connect(f);f.connect(out);out.connect(chordBus);
- const peak=CHORD_PEAK*.82*SAMPLE_CHORD_TRIM*(.94+Math.random()*.12);
+ const peak=CHORD_PEAK*.82*SAMPLE_CHORD_TRIM*level*(.94+Math.random()*.12);
  out.gain.setValueAtTime(.0001,t);out.gain.linearRampToValueAtTime(peak,t+.025);
  const item={source,t};harpPlucks.add(item);
  source.onended=()=>{harpPlucks.delete(item);source.disconnect();f.disconnect();out.disconnect();};
  source.start(t);
 }
 function cancelHarp(t){
- clearTimeout(timers.harp);
+ clearTimeout(timers.harp);harpState=null;
  for(const r of harpPlucks)if(r.t>=t){try{r.source.stop(t);}catch{}}
 }
+function harpStep(nominal,onset){
+ const h=harpState;
+ if(!h||h.serial!==chordSerial)return;
+ if(h.first){h.first=false;}else h.index=nextArpIndex(h.index,h.notes.length,h.motion);
+ harpPluck(h.notes[h.index],onset);h.lastPulse=nominal;
+}
+function queueHarpTick(){
+ clearTimeout(timers.harp);
+ const h=harpState;
+ if(!running||!h||activeMelodyMode==='arp')return;
+ // The accompaniment and improvised lead share the chord's quarter-second
+ // grid. Absolute targets avoid accumulating timer or humanisation drift.
+ const t=chordStartedAt+Math.max(1,Math.ceil(Math.max(h.lastPulse+.99-chordStartedAt,ctx.currentTime+.025-chordStartedAt)));
+ if(t>=nextChordAt-.005)return;
+ timers.harp=setTimeout(()=>{
+  if(!running||harpState!==h||activeMelodyMode==='arp')return;
+  if(ctx.currentTime>t+.15){h.lastPulse=t;queueHarpTick();return;}
+  harpStep(t,Math.max(t,ctx.currentTime+.015)+Math.random()*.025);
+  queueHarpTick();
+ },Math.max(0,t-ctx.currentTime-.045)*1000);
+}
 function startHarpArp(t){
- const notes=harpLadder(currentDegree),serial=chordSerial;
- let index=0;
- harpPluck(notes[index],t);
- function tick(){
-  if(!running||chordSerial!==serial)return;
-  const onset=ctx.currentTime+.03;
-  // The chord scheduler owns the boundary. Never pre-schedule the old
-  // chord's pluck beyond its deadline; existing natural tails can ring.
-  if(onset>=nextChordAt-.035)return;
-  index=nextArpIndex(index,notes.length);
-  harpPluck(notes[index],onset);timers.harp=setTimeout(tick,1000*(1+Math.random()*.04));
+ const notes=harpLadder(currentDegree);
+ harpState={notes,index:0,first:true,motion:{dir:0,lock:0},serial:chordSerial,lastPulse:t};
+ // All four root-position notes sound within ONE pulse, not four pulses.
+ // Let the genuinely decaying recordings ring; use a modest group trim.
+ let offset=0;
+ for(const pitch of notes.slice(0,4)){
+  harpPluck(pitch,t+offset,.65);offset+=.05+Math.random()*.07;
  }
- timers.harp=setTimeout(tick,Math.max(0,(t-ctx.currentTime+1+Math.random()*.04)*1000));
+ queueHarpTick();
+}
+function harpOnMelodyPulse(nominal,onset,step){
+ const h=harpState;
+ if(!h)return;
+ // At faster density, every second melody pulse keeps the harp unhurried.
+ const spacing=step<.75?step*2:step;
+ if(nominal-h.lastPulse>=spacing-.055)harpStep(nominal,onset);
 }
 function playNewChord(t=ctx.currentTime+.05){
  const selected=$('tonality').value;
  if(selected!==activeTonality){activeTonality=selected;progression=[];currentDegree=activeTonality==='minor'?5:0;previousChordMidi=[];lastMelodyDegree=null;phrase=null;}
  const notes=chooseChord(),hold=chordHold();
  chordStartedAt=t;nextChordAt=t+hold;chordSerial++;
- cancelHarp(t);
- if(activeChordInstrument==='harp'){
+ cancelHarp(t);soundingChordInstrument=activeChordInstrument;
+ if(soundingChordInstrument==='harp'){
   chordPad([],t,hold,'harp');startHarpArp(t);
  }else chordPad(notes,t,hold,activeChordInstrument);
  // The independent pad uses the identical voicing. It remains phase-continuous
  // through a mute/unmute, and it gently swells rather than rolling its voices.
  chordPad(notes,t,hold,'synth',activePadVoices,padBus,false);
+ autoPrefetch();
  return hold;
 }
 function rememberMelodyPitch(pitch){
@@ -900,7 +930,7 @@ function arpeggiatedEvent(){
   const anchor=arpLast??lastPitch??(minorMode()?69:72);
   idx=notes.reduce((best,p,i)=>Math.abs(p-anchor)<Math.abs(notes[best]-anchor)?i:best,0);
   arpChordSerial=chordSerial;
- }else idx=nextArpIndex(notes.indexOf(arpLast),notes.length);
+ }else idx=nextArpIndex(notes.indexOf(arpLast),notes.length,arpMotion);
  const pitch=notes[idx],duration=arpInterval();arpLast=pitch;
  rememberMelodyPitch(pitch);lastWasNonChord=false;pendingNeighbour=false;
  return {pitch,role:'chord',duration,level:.88*(.98+Math.random()*.04)};
@@ -908,56 +938,111 @@ function arpeggiatedEvent(){
 function clearMelodyModeState(){
  phrase=null;clearSequence(false);resetMotifMemory(true);recentMelodyEvents=[];recentChordToneClasses=[];
  parallelEpisode=null;improvParallel=null;pendingNeighbour=false;melodyScaleKey=null;
- arpChordSerial=-1;arpLast=lastPitch;
+ arpChordSerial=-1;arpLast=lastPitch;arpMotion={dir:0,lock:0};
  lastWasNonChord=lastPitch!==null&&!isChordPitch(lastPitch);
 }
+function setActualMode(mode){
+ if(mode===activeMelodyMode)return;
+ activeMelodyMode=mode;clearMelodyModeState();
+ clearTimeout(timers.chords);clearTimeout(timers.harp);
+ if(mode==='improv'){queueChordTimer();queueHarpTick();}
+}
+function showAuto(){
+ const el=$('autoNow'),auto=$('melodyMode').value==='auto';
+ el.style.display=auto?'block':'none';
+ el.textContent=auto?(running?'Now playing: '+instruments[activeMelodyInstrument]+' · '+(activeMelodyMode==='arp'?'Arpeggiated':'Improvised'):'Starts with '+instruments[$('melodyInstrument').value]+' · Improvised'):'';
+}
+function newAutoSection(baseSerial=chordSerial){
+ autoEndSerial=baseSerial+4+Math.floor(Math.random()*5);
+ const choices=AUTO_INSTRUMENTS.filter(k=>k!==activeMelodyInstrument);
+ autoPlan=Math.random()<.5?{type:'mode'}:{type:'instrument',kind:choices[Math.floor(Math.random()*choices.length)],loading:false,failed:false};
+}
+function autoPrefetch(){
+ const p=autoPlan;
+ if(selectedMode!=='auto'||!p||p.type!=='instrument'||p.loading||p.failed||banks.has(p.kind)||chordSerial<autoEndSerial-2)return;
+ p.loading=true;
+ ensureInstrument(p.kind,audioSession).then(()=>{p.loading=false;},()=>{p.loading=false;p.failed=true;});
+}
+function protectedPassage(){
+ return sequenceEvents.length>0||!!activeRecall||!!parallelEpisode||!!improvParallel;
+}
 function syncMelodyMode(){
- const requested=$('melodyMode').value==='arp'?'arp':'improv';
- if(requested===activeMelodyMode)return;
- activeMelodyMode=requested;clearMelodyModeState();
- clearTimeout(timers.chords);
- if(requested==='improv')queueChordTimer();
+ const requested=$('melodyMode').value;
+ if(requested===selectedMode)return;
+ selectedMode=requested;autoPlan=null;autoOverride=null;
+ if(requested==='auto'){
+  autoStarter=$('melodyInstrument').value;
+  setActualMode('improv');newAutoSection();
+ }else{autoStarter=null;setActualMode(requested==='arp'?'arp':'improv');}
+ requestInstrumentChanges();showAuto();
+}
+function advanceAuto(prospectiveSerial){
+ if(selectedMode!=='auto'||protectedPassage())return;
+ if(autoOverride){
+  if(!banks.has(autoOverride))return;
+  activeMelodyInstrument=autoOverride;autoOverride=null;newAutoSection(prospectiveSerial);showAuto();return;
+ }
+ if(!autoPlan)newAutoSection();
+ if(prospectiveSerial<autoEndSerial)return;
+ const p=autoPlan;
+ if(p.type==='instrument'){
+  if(p.failed){newAutoSection(prospectiveSerial);return;}
+  if(!banks.has(p.kind)){autoPrefetch();return;}
+  activeMelodyInstrument=p.kind;
+ }else setActualMode(activeMelodyMode==='arp'?'improv':'arp');
+ newAutoSection(prospectiveSerial);showAuto();
 }
 function queueChordTimer(){
  clearTimeout(timers.chords);
  if(!running||activeMelodyMode==='arp')return;
  timers.chords=setTimeout(()=>{
   if(!running||activeMelodyMode==='arp')return;
-  scheduleChords();
- },Math.max(0,nextChordAt-ctx.currentTime-.05)*1000);
+  scheduleChords(Math.max(nextChordAt,ctx.currentTime+.02));
+ },Math.max(0,nextChordAt-ctx.currentTime-.045)*1000);
 }
 function arpChordDue(onset,step){
  const elapsed=onset-chordStartedAt;
  if(elapsed<CHORD_HOLD_MIN-.025)return false;
- // Choose the closest eligible pulse to the target without scheduling a
- // change mid-note. Prefer a pulse within 8–19 seconds where possible.
  return onset>=nextChordAt||onset+step/2>=nextChordAt||elapsed+step>CHORD_HOLD_MAX+.025;
 }
-function scheduleMelody(delay=0){
+function scheduleMelody(delay=0,target=null){
  if(!running)return;
  clearTimeout(timers.melody);
  timers.melody=setTimeout(()=>{
    if(!running)return;
    syncMelodyMode();
+   let nominal=target===null?ctx.currentTime+.03:Math.max(target,ctx.currentTime+.015);
+   const dueBefore=activeMelodyMode==='arp'&&arpChordDue(nominal,arpInterval());
+   advanceAuto(chordSerial+(dueBefore?1:0));
    const arp=activeMelodyMode==='arp',kind=activeMelodyInstrument;
-   const onset=ctx.currentTime+.03+(arp?Math.random()*.025:0);
-   if(arp&&arpChordDue(onset,arpInterval()))playNewChord(onset);
+   if(!arp&&soundingChordInstrument==='harp'){
+     nominal=chordStartedAt+Math.ceil((nominal-chordStartedAt)*4-1e-7)/4;
+   }
+   let onset=nominal+((arp||soundingChordInstrument==='harp')?Math.random()*.025:0);
+   if(dueBefore||arp&&arpChordDue(nominal,arpInterval())){
+     playNewChord(onset);chordResolutionPending=lastPitch!==null;
+     if(!arp)queueChordTimer();
+   }
+   if(arp&&soundingChordInstrument==='harp')harpOnMelodyPulse(nominal,onset,arpInterval());
    const note=arp?arpeggiatedEvent():nextMelodyEvent();
+   const shared=!arp&&soundingChordInstrument==='harp';
+   const duration=shared?Math.max(.5,Math.round(note.duration*4)/4):note.duration;
    const harmonised=note.parallelPitch!==undefined;
    const layer=kind==='piano'?pianoLayer():kind==='steel'?guitarLayer():null;
-   melodyTone(kind,note.pitch,onset,note.duration,note.level*(harmonised?HARMONISED_LEAD_LEVEL:1),layer);
+   melodyTone(kind,note.pitch,onset,duration,note.level*(harmonised?HARMONISED_LEAD_LEVEL:1),layer);
    if(harmonised){
      const stagger=Math.random()<.60?.03+Math.random()*.05:0;
-     melodyTone(kind,note.parallelPitch,onset+stagger,note.duration,note.level*PARALLEL_LEVEL,layer);
+     melodyTone(kind,note.parallelPitch,onset+stagger,duration,note.level*PARALLEL_LEVEL,layer);
    }
-   scheduleMelody(note.duration);
- },Math.max(0,delay)*1000);
+   if(arp||shared)scheduleMelody(0,nominal+duration);
+   else scheduleMelody(Math.max(0,onset-ctx.currentTime+duration-.03));
+ },(target===null?Math.max(0,delay):Math.max(0,target-ctx.currentTime-.045))*1000);
 }
-function scheduleChords(){
+function scheduleChords(t=ctx.currentTime+.05){
  if(!running)return;
- playNewChord();
+ playNewChord(t);
  chordResolutionPending=lastPitch!==null;
- if(lastPitch===null)scheduleMelody(.03);
+ if(lastPitch===null)scheduleMelody(0,t);
  queueChordTimer();
 }
 function noiseWeights(value){
@@ -1013,50 +1098,76 @@ function migrateInstrumentSettings(){
  if($('chordInstrument').value==='violin')$('chordInstrument').value='strings';
  if(!$('melodyInstrument').value)$('melodyInstrument').value='piano';
 }
+let bankQueue=Promise.resolve();
+const failedSelections=new Map();
+function trimBanks(exclude){
+ const pinned=new Set([exclude,activeChordInstrument,soundingChordInstrument,activeMelodyInstrument,$('chordInstrument').value,$('melodyInstrument').value,autoOverride,autoPlan?.kind,...pendingSelections.values()]);
+ for(const kind of banks.keys()){
+  if(banks.size<3)break;
+  if(pinned.has(kind))continue;
+  banks.delete(kind);
+  if(kind==='piano'){pianoBank=null;STILLPiano.release();}
+  else STILLInstruments.release(kind);
+ }
+}
 function ensureInstrument(kind,session){
  if(kind==='synth'||banks.has(kind))return Promise.resolve();
  if(pendingBanks.has(kind))return pendingBanks.get(kind);
  const c=ctx;
  const progress=(n,total)=>{if(session===audioSession&&(loading||$('chordInstrument').value===kind||$('melodyInstrument').value===kind))$('msg').textContent='Preparing '+instruments[kind]+' '+Math.round(n/total*100)+'%';};
- const job=(kind==='piano'?STILLPiano.bank(c,progress):STILLInstruments.bank(c,kind,progress)).then(bank=>{
-  if(session!==audioSession||ctx!==c)return;
+ const job=bankQueue.catch(()=>{}).then(async()=>{
+  if(session!==audioSession||ctx!==c)throw Error('Session changed');
+  trimBanks(kind);
+  let bank;
+  for(let attempt=0;attempt<2;attempt++){
+   try{bank=await(kind==='piano'?STILLPiano.bank(c,progress):STILLInstruments.bank(c,kind,progress));break;}
+   catch(e){if(attempt||session!==audioSession)throw e;await new Promise(r=>setTimeout(r,80));}
+  }
+  if(session!==audioSession||ctx!==c){if(kind==='piano')STILLPiano.release();else STILLInstruments.release(kind);throw Error('Session changed');}
   banks.set(kind,bank);if(kind==='piano')pianoBank=bank;
  }).finally(()=>{if(pendingBanks.get(kind)===job)pendingBanks.delete(kind);});
- pendingBanks.set(kind,job);
+ bankQueue=job.catch(()=>{});pendingBanks.set(kind,job);
  return job;
 }
 function instrumentMessage(){
  const pending=[...new Set(pendingSelections.values())];
- $('msg').textContent=pending.length?'Preparing '+pending.map(k=>instruments[k]).join(' / ')+'…':playingMessage;
+ const failed=[...failedSelections.entries()].filter(([part,v])=>$(part+'Instrument').value===v.kind);
+ $('msg').textContent=pending.length?'Preparing '+pending.map(k=>instruments[k]).join(' / ')+'…':failed.length?'Could not load '+instruments[failed[0][1].kind]+': '+failed[0][1].error+'. Pause/resume to retry.':playingMessage;
 }
 function requestInstrumentChanges(){
- if(!running)return;
+ if(!running){showAuto();return;}
  const session=audioSession;
  let changed=false;
  for(const part of ['chord','melody']){
   const id=part+'Instrument',kind=$(id).value;
+  if(failedSelections.has(part)&&failedSelections.get(part).kind!==kind){failedSelections.delete(part);changed=true;}
+  const automatic=part==='melody'&&$('melodyMode').value==='auto';
+  if(automatic){
+   if(kind!==autoStarter){autoStarter=kind;autoOverride=kind;autoPlan=null;}
+   if(!autoOverride)continue;
+  }
   const active=part==='chord'?activeChordInstrument:activeMelodyInstrument;
   if(kind===active){
+   if(automatic&&autoOverride){autoOverride=null;newAutoSection();}
    if(pendingSelections.delete(part))changed=true;
    continue;
   }
+  const apply=()=>{if(part==='chord')activeChordInstrument=kind;else if($('melodyMode').value==='auto')autoOverride=kind;else activeMelodyInstrument=kind;showAuto();};
   if(kind==='synth'||banks.has(kind)){
-   pendingSelections.delete(part);changed=true;
-   if(part==='chord')activeChordInstrument=kind;else activeMelodyInstrument=kind;
-   continue;
+   pendingSelections.delete(part);failedSelections.delete(part);changed=true;
+   apply();continue;
   }
-  if(pendingSelections.get(part)===kind)continue;
+  if(pendingSelections.get(part)===kind||failedSelections.get(part)?.kind===kind)continue;
   pendingSelections.set(part,kind);changed=true;
   ensureInstrument(kind,session).then(()=>{
    if(session!==audioSession||!running||$(id).value!==kind||pendingSelections.get(part)!==kind)return;
-   pendingSelections.delete(part);
-   if(part==='chord')activeChordInstrument=kind;else activeMelodyInstrument=kind;
-   instrumentMessage();
+   pendingSelections.delete(part);failedSelections.delete(part);apply();instrumentMessage();
   },e=>{
    if(session!==audioSession||!running||$(id).value!==kind||pendingSelections.get(part)!==kind)return;
    pendingSelections.delete(part);
-   $(id).value=part==='chord'?activeChordInstrument:activeMelodyInstrument;
-   save();$('msg').textContent='Could not load '+instruments[kind]+': '+e.message;
+   failedSelections.set(part,{kind,error:e.message||'Audio decoding failed'});
+   if(automatic){autoOverride=null;newAutoSection();}
+   instrumentMessage();
   });
  }
  if(changed)instrumentMessage();
@@ -1079,7 +1190,7 @@ async function start(){
     chordKind=$('chordInstrument').value;melodyKind=$('melodyInstrument').value;
     for(const kind of new Set([chordKind,melodyKind]))await ensureInstrument(kind,session);
    }while(chordKind!==$('chordInstrument').value||melodyKind!==$('melodyInstrument').value);
-   activeChordInstrument=chordKind;activeMelodyInstrument=melodyKind;activeMelodyMode=$('melodyMode').value==='arp'?'arp':'improv';
+   activeChordInstrument=chordKind;soundingChordInstrument=chordKind;activeMelodyInstrument=melodyKind;selectedMode=$('melodyMode').value;activeMelodyMode=selectedMode==='arp'?'arp':'improv';autoStarter=selectedMode==='auto'?melodyKind:null;autoPlan=null;autoOverride=null;failedSelections.clear();arpMotion={dir:0,lock:0};
    if(!masterNode){
      masterNode=ctx.createGain();masterNode.gain.value=1;masterNode.connect(ctx.destination);
      chordBus=ctx.createGain();chordBus.gain.value=layerGain('chordOn','chordLevel',MUSIC_TRIM);chordBus.connect(masterNode);
@@ -1097,13 +1208,13 @@ async function start(){
    melodyScaleKey=null;melodyCount=0;clearSequence(false);parallelEpisode=null;improvParallel=null;parallelSerial=0;
    nextChordAt=Infinity;resetMotifMemory(true);makeNoise();
    status('PLAYING','#d8bd82');$('play').textContent='Ⅱ PAUSE SOUNDSCAPE';
-   $('msg').textContent='Beta 0.8c · layers & arpeggios';scheduleChords();
+   $('msg').textContent='Beta 0.8d · automatic melody & harp';scheduleChords();if(selectedMode==='auto')newAutoSection();showAuto();
  }catch(e){
    stop();status('AUDIO ERROR','#e18d79');
-   $('msg').textContent='Could not start audio: '+e.message+'. Check all 0.8c files are uploaded, then retry.';
+   $('msg').textContent='Could not start audio: '+e.message+'. Check all 0.8d files are uploaded, then retry.';
  }finally{loading=false;$('play').disabled=false;$('reset').disabled=false;}
 }
-function stop(){running=false;Object.values(timers).forEach(clearTimeout);timers={};for(const v of noiseVoices){try{v.source.stop();}catch{}}noiseVoices=[];noiseSrc=null;noiseGain=null;audioSession++;banks.clear();pendingBanks.clear();pendingSelections.clear();pianoBank=null;activeChordVoices.clear();activePadVoices.clear();harpPlucks.clear();clearSequence(false);parallelEpisode=null;improvParallel=null;resetMotifMemory(true);if(ctx){const closing=ctx;ctx=null;masterNode=chordBus=melodyBus=padBus=violinExtraBus=reverbNode=reverbWet=null;closing.close().catch(()=>{});}status('PAUSED','#b8a89a');$('play').textContent='▶ RESUME SOUNDSCAPE';$('msg').textContent='Paused';}
+function stop(){running=false;Object.values(timers).forEach(clearTimeout);timers={};for(const v of noiseVoices){try{v.source.stop();}catch{}}noiseVoices=[];noiseSrc=null;noiseGain=null;audioSession++;for(const kind of banks.keys()){if(kind==='piano')STILLPiano.release();else STILLInstruments.release(kind);}banks.clear();pendingBanks.clear();pendingSelections.clear();failedSelections.clear();autoPlan=null;autoOverride=null;harpState=null;pianoBank=null;activeChordVoices.clear();activePadVoices.clear();harpPlucks.clear();clearSequence(false);parallelEpisode=null;improvParallel=null;resetMotifMemory(true);if(ctx){const closing=ctx;ctx=null;masterNode=chordBus=melodyBus=padBus=violinExtraBus=reverbNode=reverbWet=null;closing.close().catch(()=>{});}status('PAUSED','#b8a89a');$('play').textContent='▶ RESUME SOUNDSCAPE';$('msg').textContent='Paused';showAuto();}
 const checkboxIds=new Set(['chordOn','melodyOn','padOn','noiseOn']);
 function snapshot(){const s={};ids.forEach(k=>s[k]=checkboxIds.has(k)?$(k).checked:$(k).value);return s;}
 function save(){try{localStorage.setItem('still-settings',JSON.stringify(snapshot()));localStorage.setItem('still-preset',activePreset);if(activePreset==='custom')localStorage.setItem('still-custom',JSON.stringify(snapshot()));}catch{}}
@@ -1151,7 +1262,7 @@ function setMixGain(node,v,flag,previous){
  if(node)node.gain.setTargetAtTime(v,ctx.currentTime,previous===undefined||previous===$(flag).checked?.04:.35);
 }
 function update(){
- migrateInstrumentSettings();requestInstrumentChanges();
+ migrateInstrumentSettings();requestInstrumentChanges();showAuto();
  $('densityVal').textContent=val('density')+'%';
  $('chordV').textContent=val('chordLevel')+'%';
  $('melodyV').textContent=val('melodyLevel')+'%';

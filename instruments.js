@@ -53,10 +53,16 @@ async function prepareKind(ctx,kind,progress){
  for(let pitch=lo;pitch<=hi;pitch++)for(const layer of kind==='steel'?[1,2]:kind==='nylon'?[1]:[undefined])if(regions.filter(r=>pitch>=r.lo&&pitch<=r.hi&&r.layer===layer).length!==1)throw Error('Missing '+names[kind]+' pitch '+pitch);
  const Decoder=window.OfflineAudioContext||window.webkitOfflineAudioContext,decoder=Decoder?new Decoder(2,1,mapping.sampleRate):ctx;
  const samples=new Map();let done=0;
- for(let i=0;i<regions.length;i+=4){
-  await Promise.all(regions.slice(i,i+4).map(async r=>{
+ for(const r of regions){
    if(r.length<=0||r.offset<0||r.offset+r.length>bytes.byteLength)throw Error('Truncated sample pack');
-   const b=await decoder.decodeAudioData(bytes.slice(r.offset,r.offset+r.length));
+   let b;
+   try{b=await decoder.decodeAudioData(bytes.slice(r.offset,r.offset+r.length));}
+   catch(e){
+    // A live mobile context sometimes rejects concurrent/offline decoding.
+    // Retry a fresh offline decoder, then the active context.
+    try{if(!Decoder)throw e;b=await new Decoder(2,1,mapping.sampleRate).decodeAudioData(bytes.slice(r.offset,r.offset+r.length));}
+    catch{b=await ctx.decodeAudioData(bytes.slice(r.offset,r.offset+r.length));}
+   }
    if(b.duration<1||b.numberOfChannels!==r.channels)throw Error('Invalid sample '+r.name);
    let natural=null;
    if(kind==='harp'){
@@ -69,7 +75,7 @@ async function prepareKind(ctx,kind,progress){
     }
    }
    samples.set(r.name,{...prepare(b,r),natural});progress(++done,regions.length);
-  }));
+   await new Promise(resolve=>setTimeout(resolve,0));
  }
  return {regions,samples};
 }
@@ -87,5 +93,5 @@ async function bank(ctx,kind,progress=()=>{}){
   return s;
  },sampleCount:samples.size};
 }
-window.STILLInstruments={bank,load,names};
+window.STILLInstruments={bank,load,names,release:kind=>prepared.delete(kind)};
 })();

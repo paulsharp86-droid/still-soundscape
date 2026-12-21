@@ -61,20 +61,18 @@ async function prepareBank(ctx,progress){
    gains.set(r.root,Math.min(.22/Math.max(.00001,ref.rms),.95/Math.max(.00001,...group.map(x=>x.peak))));
  }
  let done=0;
- for(let i=0;i<regions.length;i+=4){
-   await Promise.all(regions.slice(i,i+4).map(async r=>{
+ for(const r of regions){
      if(r.offset<0||r.length<=0||r.offset+r.length>bytes.byteLength)throw Error('Truncated piano pack');
      const buffer=await decoder.decodeAudioData(bytes.slice(r.offset,r.offset+r.length));
      if(buffer.numberOfChannels!==2||buffer.duration<2)throw Error('Invalid piano recording '+r.name);
      loaded.set(r.name,prepare(buffer,gains.get(r.root)));
      progress(++done,regions.length);
-   }));
+   await new Promise(resolve=>setTimeout(resolve,0));
  }
  return {regions,loaded};
 }
 async function bank(ctx,progress=()=>{}){
- // AudioBuffers are reusable across AudioContexts. Resuming a session does
- // not decode 100 recordings again.
+ // Cache while the bank is resident; eviction releases the prepared buffers.
  if(!preparedPromise)preparedPromise=prepareBank(ctx,progress).catch(e=>{preparedPromise=null;throw e});
  const {regions,loaded}=await preparedPromise;
  return {
@@ -89,5 +87,5 @@ async function bank(ctx,progress=()=>{}){
    sampleCount:loaded.size
  };
 }
-window.STILLPiano={bank,load};
+window.STILLPiano={bank,load,release:()=>{preparedPromise=null;}};
 })();
