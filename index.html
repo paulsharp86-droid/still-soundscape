@@ -29,16 +29,16 @@ dialog{color:var(--cream);background:#2a2520;border:1px solid #76624e;border-rad
 <div class="layer-controls"><div class="field"><div class="fieldHeading"><label class="label" for="padLevel">Volume</label><span id="padV" class="value">50%</span></div><input id="padLevel" type="range" min="0" max="100" value="50"></div></div></section>
 <section class="panel" id="noiseLayer"><div class="head"><h2>Noise</h2><label class="switch"><input type="checkbox" id="noiseOn" checked aria-label="Noise enabled"><span id="noiseOnText">ON</span></label></div>
 <div class="layer-controls"><div class="field"><div class="fieldHeading"><label class="label" for="noise">Volume</label><span id="noiseV" class="value">6%</span></div><input id="noise" type="range" min="0" max="100" value="6"></div>
-<div class="field"><div class="fieldHeading"><label class="label" for="noiseColour">Noise colour</label><span id="noiseColourV" class="value">Pink</span></div><input id="noiseColour" type="range" min="0" max="100" value="50"><div class="scale"><span>White</span><span>Pink</span><span>Brown</span></div></div></div></section>
-<div class="installTip" id="installTip">To install: open your browser menu → Add to Home screen.</div><div class="foot">STILL · BETA 0.8e</div></main>
-<div class="transport"><div class="transportInner"><div class="buttons"><button id="play" class="btn">▶ BEGIN SOUNDSCAPE</button><button id="reset" class="btn secondary">RESET</button></div><div id="msg" class="msg" role="status">Beta 0.8e · ensemble mode &amp; mixer</div></div></div>
+<div class="field"><label class="label fieldHeading" for="backgroundSound">Background sound</label><select id="backgroundSound"><optgroup label="Generated noise"><option value="white">White noise</option><option value="pink" selected>Pink noise</option><option value="brown">Brown noise</option></optgroup><optgroup label="Recordings"><option value="rain">Rain</option><option value="river">River</option><option value="ocean">Ocean waves</option><option value="fan">Electric fan</option></optgroup></select><div id="backgroundStatus" class="msg" aria-live="polite" style="display:none"></div></div></div></section>
+<div class="installTip" id="installTip">To install: open your browser menu → Add to Home screen.</div><div class="foot">STILL · BETA 0.8f</div></main>
+<div class="transport"><div class="transportInner"><div class="buttons"><button id="play" class="btn">▶ BEGIN SOUNDSCAPE</button><button id="reset" class="btn secondary">RESET</button></div><div id="msg" class="msg" role="status">Beta 0.8f · background sounds &amp; handovers</div></div></div>
 <dialog id="presetDialog" aria-labelledby="presetDialogTitle"><h2 id="presetDialogTitle">Save preset</h2><label class="label" for="presetInput">Preset name</label><input id="presetInput" type="text" maxlength="32" autocomplete="off" placeholder="e.g. Quiet guitar"><div id="presetError" role="status"></div><div class="dialogActions"><button id="presetCommit" class="smallbtn active">Save</button><button id="presetCancel" class="smallbtn">Cancel</button><button id="presetOverwrite" class="smallbtn">Overwrite mix</button><button id="presetDelete" class="smallbtn danger">Delete</button></div></dialog>
 <script src="instruments.js"></script>
 <script src="piano.js"></script>
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
-let ctx=null,masterNode=null,chordBus=null,melodyBus=null,padBus=null,violinExtraBus=null,reverbNode=null,reverbWet=null,noiseSrc=null,noiseGain=null,running=false,timers={},activePreset='custom',activeTonality='major',pianoBank=null,loading=false,noiseVoices=[];
+let ctx=null,masterNode=null,chordBus=null,chordReverbSend=null,melodyBus=null,padBus=null,violinExtraBus=null,reverbNode=null,reverbWet=null,noiseSrc=null,noiseGain=null,running=false,timers={},activePreset='custom',activeTonality='major',pianoBank=null,loading=false,noiseVoices=[];
 const banks=new Map(),pendingBanks=new Map(),pendingSelections=new Map();
 let activeChordInstrument='piano',activeMelodyInstrument='piano',activeMelodyMode='improv',audioSession=0;
 let chordStartedAt=0,chordSerial=0,arpChordSerial=-1,arpLast=null;
@@ -46,12 +46,14 @@ let arpMotion={dir:0,lock:0},soundingChordInstrument='piano';
 let leadMixBus=null,companionBus=null,violinLeadMix=null,violinCompanionMix=null;
 let autoCompanion=null,autoPhase='solo',autoArpState=null,autoLastHandoff=null;
 let previousGuitarNotes=[],lastGuitarShape=null;
-const AUTO_LEAD_MIX=.72,AUTO_ARP_MIX=.50;
+const AUTO_ARP_MIX=.50;
+let autoPulse=1,autoFadeStartSerial=0,autoFadeChords=0;
+const mixCurves=new Map();
 let selectedMode='improv',autoStarter=null,autoPlan=null,autoEndSerial=0,autoOverride=null;
 const AUTO_INSTRUMENTS=['piano','violin','harp','steel','nylon'];
 const instruments={piano:'Salamander piano',synth:'Soft synth pad',...STILLInstruments.names};
-const playingMessage='Beta 0.8e · ensemble mode & mixer';
-const ids=['tonality','scaleMode','density','chordInstrument','melodyInstrument','chordLevel','melodyLevel','noise','noiseColour','padLevel','chordOn','melodyOn','padOn','noiseOn','melodyMode'];
+const playingMessage='Beta 0.8f · background sounds & handovers';
+const ids=['tonality','scaleMode','density','chordInstrument','melodyInstrument','chordLevel','melodyLevel','noise','backgroundSound','padLevel','chordOn','melodyOn','padOn','noiseOn','melodyMode'];
 const MUSIC_TRIM=.82,NOISE_TRIM=.055,SAMPLE_MELODY_TRIM=1.5,SAMPLE_CHORD_TRIM=1.25;
 const CHORD_HOLD_MIN=8,CHORD_HOLD_MAX=19;
 const chordHold=()=>CHORD_HOLD_MIN+Math.floor(Math.random()*(CHORD_HOLD_MAX-CHORD_HOLD_MIN+1));
@@ -233,7 +235,7 @@ function instrumentSource(kind,n,pad=false,layer=null,natural=false){
 }
 function melodyTone(kind,n,t,duration,level=1,layer=null,part='lead'){
  if(guitar(kind))n-=12; // Entire guitar melody (including upper parallels) drops one octave.
- const peak=level*.075*SAMPLE_MELODY_TRIM*((kind==='harp'||guitar(kind))?1.10:1);if(!peak)return;
+ const peak=level*.075*SAMPLE_MELODY_TRIM*(guitar(kind)?1.21:kind==='harp'?1.10:1);if(!peak)return;
  const out=ctx.createGain(),filter=ctx.createBiquadFilter(),source=instrumentSource(kind,n,false,layer);
  const attack=kind==='violin'?Math.min(.4,duration*.36):(kind==='piano'?.012:.025);
  const tail=kind==='piano'?.85:kind==='violin'?.95:.65;
@@ -266,7 +268,7 @@ function createChordVoice(pitch,t,kind,bus=chordBus,voicingGain=1){
  routeWithReverb(out,bus);
  const plucked=kind==='piano'||kind==='harp'||guitar(kind);
  const attack=plucked?.035:CHORD_ATTACK;
- const basePeak=(plucked?CHORD_PEAK*.82:CHORD_PEAK)*(kind==='synth'?.5:kind==='strings'?.25:(kind==='harp'||guitar(kind))?1.20:1);
+ const basePeak=(plucked?CHORD_PEAK*.82:CHORD_PEAK)*(kind==='synth'?.5:kind==='strings'?.25:guitar(kind)?1.32:kind==='harp'?1.20:1);
  const peak=basePeak*voicingGain;
  trim.gain.value=kind==='synth'?1:SAMPLE_CHORD_TRIM;
  filter.type='lowpass';filter.Q.value=.35;
@@ -347,14 +349,15 @@ function nextArpIndex(i,count,motion){
 function playNewChord(t=ctx.currentTime+.05){
  const selected=$('tonality').value;
  if(selected!==activeTonality){activeTonality=selected;progression=[];currentDegree=activeTonality==='minor'?5:0;previousChordMidi=[];lastMelodyDegree=null;phrase=null;}
- const notes=chooseChord(),hold=chordHold();
+ const notes=chooseChord();let hold=chordHold();
  chordStartedAt=t;nextChordAt=t+hold;chordSerial++;
+ hold=configureAutomaticChord(t,hold);
  const priorKind=soundingChordInstrument;soundingChordInstrument=activeChordInstrument;
  if(guitar(activeChordInstrument)){
   lastGuitarShape=chooseGuitarShape(notes,currentDegree,guitar(priorKind)?previousGuitarNotes:[]);
   const rendered=lastGuitarShape?lastGuitarShape.notes:notes;
   // Keep the total nominal chord amplitude near the original three/four
-  // note voicing before applying the requested +20% guitar calibration.
+  // note voicing before applying the requested guitar calibration.
   chordPad(rendered,t,hold,activeChordInstrument,activeChordVoices,chordBus,true,notes.length/rendered.length);
   previousGuitarNotes=rendered.slice();
  }else{
@@ -962,15 +965,27 @@ function showAuto(){
  const el=$('autoNow'),auto=$('melodyMode').value==='auto';
  el.style.display=auto?'block':'none';
  const line=running?'Improvising: '+instruments[activeMelodyInstrument]:'Starts with '+instruments[$('melodyInstrument').value]+' · Improvised';
- const display=auto?line+(running&&autoCompanion?' · Arpeggiating: '+instruments[autoCompanion]:''):'';
+ const phase=autoPhase==='crossfade'?' · Handover':autoPhase==='fadeout'?' · Fading out':'';
+ const display=auto?line+(running&&autoCompanion?' · Arpeggiating: '+instruments[autoCompanion]+phase:''):'';
  if(el.textContent!==display)el.textContent=display;
 }
-function ensembleMix(duet,t=ctx.currentTime){
- // Keep lead a little forward; reduce both voices during the duet. All
- // downstream melody/reverb faders remain the user's single melody fader.
- for(const [node,gain] of [[leadMixBus,duet?AUTO_LEAD_MIX:1],[violinLeadMix,duet?AUTO_LEAD_MIX:1],[companionBus,duet?AUTO_ARP_MIX:0],[violinCompanionMix,duet?AUTO_ARP_MIX:0]]){
-  if(node)node.gain.setTargetAtTime(gain,t,.28);
- }
+function mixValue(node,t){
+ const c=mixCurves.get(node);
+ if(!c)return node.gain.value;
+ const x=c.end<=c.start?1:Math.max(0,Math.min(1,(t-c.start)/(c.end-c.start)));
+ return c.from+(c.to-c.from)*x;
+}
+function rampNode(node,to,t,end){
+ if(!node)return;
+ const from=mixValue(node,t),g=node.gain;
+ if(typeof g.cancelAndHoldAtTime==='function')g.cancelAndHoldAtTime(t);
+ else g.cancelScheduledValues(t);
+ g.setValueAtTime(from,t);
+ if(end>t)g.linearRampToValueAtTime(to,end);else g.setValueAtTime(to,t);
+ mixCurves.set(node,{from,to,start:t,end});
+}
+function rampEnsemble(lead,arp,t,end){
+ for(const [node,gain] of [[leadMixBus,lead],[violinLeadMix,lead],[companionBus,arp],[violinCompanionMix,arp]])rampNode(node,gain,t,end);
 }
 function newAutoSection(baseSerial=chordSerial){
  autoPhase='solo';autoEndSerial=baseSerial+8+Math.floor(Math.random()*5);
@@ -986,17 +1001,54 @@ function autoPrefetch(){
 function protectedPassage(){
  return sequenceEvents.length>0||!!activeRecall||!!parallelEpisode||!!improvParallel;
 }
-function stopCompanion(t=ctx.currentTime){
+function stopCompanion(t=ctx.currentTime,reschedule=true){
  clearTimeout(timers.companion);
  const had=!!autoCompanion;autoCompanion=null;autoArpState=null;
- if(had)ensembleMix(false,t);
- if(had&&running&&activeMelodyMode==='improv')queueChordTimer();
+ if(had)rampEnsemble(1,0,t,t+.35);
+ if(had&&reschedule&&running&&activeMelodyMode==='improv')queueChordTimer();
 }
-function startCompanion(kind,t,anchor){
- autoCompanion=kind;autoArpState={last:anchor,serial:-1,motion:{dir:0,lock:0}};
- ensembleMix(true,t);
- clearTimeout(timers.chords);
- scheduleCompanion(t);
+function alignedAutoHold(hold){
+ // One fixed arpeggio pulse per chord; density edits take effect next chord.
+ // Use the closest pulse within the established 8–19 second hold range.
+ autoPulse=arpInterval();
+ const pulses=Math.max(Math.ceil(CHORD_HOLD_MIN/autoPulse),Math.min(Math.floor(CHORD_HOLD_MAX/autoPulse),Math.round(hold/autoPulse)));
+ return pulses*autoPulse;
+}
+function configureAutomaticChord(t,hold){
+ if(selectedMode!=='auto')return hold;
+ if(autoPhase==='solo'&&!autoOverride&&chordSerial>=autoEndSerial&&autoPlan&&!protectedPassage()){
+  const p=autoPlan;
+  if(p.failed||p.kind===activeMelodyInstrument){newAutoSection();return hold;}
+  if(banks.has(p.kind)){
+   autoPhase='crossfade';autoCompanion=p.kind;autoPlan=null;autoEndSerial=chordSerial+1;
+   autoArpState={last:lastPitch,serial:-1,motion:{dir:0,lock:0}};
+   hold=alignedAutoHold(hold);nextChordAt=t+hold;
+   // The outgoing lead and incoming arpeggio share a single chord-length ramp.
+   rampEnsemble(.5,1,t,nextChordAt);clearTimeout(timers.chords);
+   scheduleCompanion(t);showAuto();
+   return hold;
+  }
+  autoPrefetch();
+ }
+ if(autoPhase==='fadeout'&&autoCompanion){
+  hold=alignedAutoHold(hold);nextChordAt=t+hold;
+  const progress=Math.max(0,Math.min(1,(chordSerial-autoFadeStartSerial+1)/autoFadeChords));
+  rampEnsemble(1,.5*(1-progress),t,nextChordAt);
+ }
+ return hold;
+}
+function exchangeAutoRoles(){
+ const outgoing=activeMelodyInstrument,incoming=autoCompanion;
+ activeMelodyInstrument=incoming;autoCompanion=outgoing;
+ // Both existing note tails remain on their original instrument buses.
+ // Swap the role references, not gain values, so there is no amplitude jump.
+ [leadMixBus,companionBus]=[companionBus,leadMixBus];
+ [violinLeadMix,violinCompanionMix]=[violinCompanionMix,violinLeadMix];
+ autoArpState={last:lastPitch,serial:-1,motion:{dir:0,lock:0}};
+ autoPhase='fadeout';autoFadeStartSerial=chordSerial+1;
+ autoFadeChords=3+Math.floor(Math.random()*3);autoEndSerial=autoFadeStartSerial+autoFadeChords;
+ autoLastHandoff={from:outgoing,to:incoming,chord:chordSerial+1};
+ showAuto();
 }
 function companionEvent(state,kind){
  const notes=arpNotes(kind),changed=state.serial!==chordSerial;
@@ -1007,22 +1059,30 @@ function companionEvent(state,kind){
   state.serial=chordSerial;
  }else idx=nextArpIndex(notes.indexOf(state.last),notes.length,state.motion);
  state.last=notes[idx];
- return {pitch:state.last,duration:arpInterval(),level:.88*(.98+Math.random()*.04)};
+ return {pitch:state.last,duration:autoPulse,level:.88*(.98+Math.random()*.04)};
 }
 function scheduleCompanion(target){
- const state=autoArpState,kind=autoCompanion;
- if(!state||!kind||!running)return;
+ const state=autoArpState;
+ if(!state||!autoCompanion||!running)return;
  clearTimeout(timers.companion);
  timers.companion=setTimeout(()=>{
   if(!running||selectedMode!=='auto'||autoArpState!==state)return;
-  const nominal=Math.max(target,ctx.currentTime+.015),onset=nominal+Math.random()*.025;
-  // During an ensemble section the arpeggio clock owns harmony boundaries,
-  // just like manual Arpeggiated mode. The improvised lead keeps its own clock.
-  if(arpChordDue(nominal,arpInterval())){playNewChord(onset);chordResolutionPending=lastPitch!==null;}
-  const note=companionEvent(state,kind);
+  let nominal=Math.max(target,ctx.currentTime+.015);
+  // Absolute pulse targets keep each fade aligned to an actual chord.
+  if(nominal>=nextChordAt-.0001){
+   // Timing may be late if the browser suspended timers; never schedule in the past.
+   nominal=Math.max(nextChordAt,ctx.currentTime+.015);
+   if(autoPhase==='crossfade')exchangeAutoRoles();
+   else if(autoPhase==='fadeout'&&chordSerial+1>=autoEndSerial){
+    stopCompanion(nominal,false);newAutoSection(chordSerial+1);
+    playNewChord(nominal);chordResolutionPending=lastPitch!==null;queueChordTimer();showAuto();return;
+   }
+   playNewChord(nominal);chordResolutionPending=lastPitch!==null;
+  }
+  const kind=autoCompanion,note=companionEvent(autoArpState,kind),onset=nominal+Math.random()*.025;
   const layer=kind==='piano'?pianoLayer():kind==='steel'?guitarLayer():null;
   melodyTone(kind,note.pitch,onset,note.duration,note.level,layer,'companion');
-  scheduleCompanion(nominal+note.duration);
+  scheduleCompanion(Math.min(nextChordAt,nominal+note.duration));
  },Math.max(0,target-ctx.currentTime-.045)*1000);
 }
 function syncMelodyMode(){
@@ -1031,37 +1091,18 @@ function syncMelodyMode(){
  selectedMode=requested;autoPlan=null;autoOverride=null;
  stopCompanion();autoPhase='solo';
  if(requested==='auto'){
-  autoStarter=$('melodyInstrument').value;
-  setActualMode('improv');
-  // If an earlier Automatic section left a different actual instrument,
-  // honour the selected starting instrument when its bank is ready.
+  autoStarter=$('melodyInstrument').value;setActualMode('improv');
   if(autoStarter!==activeMelodyInstrument)autoOverride=autoStarter;
   newAutoSection();
  }else{autoStarter=null;setActualMode(requested==='arp'?'arp':'improv');}
  requestInstrumentChanges();showAuto();
 }
 function advanceAuto(onset){
- if(selectedMode!=='auto'||protectedPassage())return;
- if(autoOverride){
-  if(!banks.has(autoOverride))return;
-  stopCompanion(onset);
-  activeMelodyInstrument=autoOverride;autoOverride=null;newAutoSection();showAuto();return;
- }
- if(chordSerial<autoEndSerial)return;
- if(autoPhase==='duet'){
-  stopCompanion(onset);newAutoSection();showAuto();return;
- }
- const p=autoPlan;
- if(!p){newAutoSection();return;}
- if(p.failed){newAutoSection();return;}
- if(!banks.has(p.kind)){autoPrefetch();return;}
- const outgoing=activeMelodyInstrument;
- if(p.kind===outgoing){newAutoSection();return;}
- activeMelodyInstrument=p.kind;
- autoPhase='duet';autoPlan=null;autoEndSerial=chordSerial+3+Math.floor(Math.random()*3);
- autoLastHandoff={from:outgoing,to:activeMelodyInstrument,chord:chordSerial};
- startCompanion(outgoing,onset,lastPitch);
- showAuto();
+ // Only user-requested overrides use the lead note scheduler. Automatic
+ // section changes belong to the harmony clock, not the improviser's history.
+ if(selectedMode!=='auto'||protectedPassage()||!autoOverride||!banks.has(autoOverride))return;
+ stopCompanion(onset);
+ activeMelodyInstrument=autoOverride;autoOverride=null;newAutoSection();showAuto();
 }
 function queueChordTimer(){
  clearTimeout(timers.chords);
@@ -1109,53 +1150,128 @@ function scheduleChords(t=ctx.currentTime+.05){
  if(lastPitch===null)scheduleMelody(0,t);
  queueChordTimer();
 }
-function noiseWeights(value){
- const p=Math.max(0,Math.min(100,value))/50;
- return p<=1?[Math.cos(p*Math.PI/2),Math.sin(p*Math.PI/2),0]:[0,Math.cos((p-1)*Math.PI/2),Math.sin((p-1)*Math.PI/2)];
+const BACKGROUND_NAMES={white:'White noise',pink:'Pink noise',brown:'Brown noise',rain:'Rain',river:'River',ocean:'Ocean waves',fan:'Electric fan'};
+const BACKGROUND_FILES={rain:'rain.mp3',river:'river.mp3',ocean:'ocean.mp3',fan:'fan.mp3'};
+const backgroundBuffers=new Map(),backgroundJobs=new Map();
+let backgroundRequested=null,backgroundActive=null,backgroundToken=0,noiseFilter=null,noiseTarget=.04;
+function backgroundStatus(msg=''){
+ const el=$('backgroundStatus');el.textContent=msg;el.style.display=msg?'block':'none';
 }
-function setNoiseColour(immediate=false){
- const w=noiseWeights(val('noiseColour'));
- noiseVoices.forEach((v,i)=>{if(immediate)v.gain.gain.value=w[i];else v.gain.gain.setTargetAtTime(w[i],ctx.currentTime,.07);});
+function noiseMetric(a,sr){
+ // Same audible-band RMS approximation used in 0.8e.
+ let low=0,hi=0,sum=0;
+ const lp=1-Math.exp(-2*Math.PI*4500/sr),hp=1-Math.exp(-2*Math.PI*80/sr);
+ for(const v of a){low+=lp*(v-low);hi+=hp*(low-hi);sum+=(low-hi)**2;}
+ return Math.sqrt(sum/Math.max(1,a.length));
 }
-function makeNoise(){
+function prepareGeneratedNoise(){
  const sr=ctx.sampleRate,len=Math.floor(sr*12),fade=Math.floor(sr*.2);
- const buffers=['white','pink','brown'].map(()=>ctx.createBuffer(1,len,sr));
- const data=buffers.map(b=>b.getChannelData(0));
+ const kinds=['white','pink','brown'],buffers=kinds.map(()=>ctx.createBuffer(1,len,sr)),data=buffers.map(b=>b.getChannelData(0));
  let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0,brown=0;
  const leak=Math.exp(-2*Math.PI*18/sr);
  for(let i=0;i<len;i++){
-   data[0][i]=Math.random()*2-1;
-   const w=Math.random()*2-1;
-   b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.1538526;
-   b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;
-   data[1][i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.08;b6=w*.115926;
-   brown=leak*brown+(Math.random()*2-1)*(1-leak);data[2][i]=brown;
+  data[0][i]=Math.random()*2-1;
+  const w=Math.random()*2-1;
+  b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.1538526;
+  b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;
+  data[1][i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.08;b6=w*.115926;
+  brown=leak*brown+(Math.random()*2-1)*(1-leak);data[2][i]=brown;
  }
- // Calibrate approximate audible-band RMS (80 Hz–4.5 kHz) against the
- // proven pink level. This is not an assertion of equal perceived loudness.
- const metric=a=>{
-   let low=0,hi=0,sum=0;
-   const lp=1-Math.exp(-2*Math.PI*4500/sr),hp=1-Math.exp(-2*Math.PI*80/sr);
-   for(const v of a){low+=lp*(v-low);hi+=hp*(low-hi);sum+=(low-hi)**2;}
-   return Math.sqrt(sum/a.length);
- };
- const target=metric(data[1]);
- noiseGain=ctx.createGain();noiseGain.gain.value=layerGain('noiseOn','noise',NOISE_TRIM);
- const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=4500;lp.Q.value=.35;
- lp.connect(noiseGain);noiseGain.connect(masterNode);
- noiseVoices=data.map((a,i)=>{
-   let mean=0;for(const x of a)mean+=x;mean/=a.length;
-   let gain=i===1?1:target/Math.max(.000001,metric(a));
-   // Static buffer headroom; never hard-clip a noise colour.
-   let peak=0;for(const x of a)peak=Math.max(peak,Math.abs(x-mean));
-   gain=Math.min(gain,.98/Math.max(.000001,peak));
-   for(let j=0;j<len;j++)a[j]=(a[j]-mean)*gain;
-   for(let j=0;j<fade;j++){const x=j/(fade-1);a[len-fade+j]=a[len-fade+j]*(1-x)+a[j]*x;}
-   const source=ctx.createBufferSource(),g=ctx.createGain();
-   source.buffer=buffers[i];source.loop=true;source.loopStart=fade/sr;source.loopEnd=len/sr;
-   source.connect(g);g.connect(lp);return {source,gain:g};
+ noiseTarget=noiseMetric(data[1],sr);
+ data.forEach((a,i)=>{
+  let mean=0;for(const x of a)mean+=x;mean/=a.length;
+  let gain=i===1?1:noiseTarget/Math.max(.000001,noiseMetric(a,sr)),peak=0;
+  for(const x of a)peak=Math.max(peak,Math.abs(x-mean));
+  gain=Math.min(gain,.98/Math.max(.000001,peak));
+  for(let j=0;j<len;j++)a[j]=(a[j]-mean)*gain;
+  for(let j=0;j<fade;j++){const x=j/(fade-1);a[len-fade+j]=a[len-fade+j]*(1-x)+a[j]*x;}
+  backgroundBuffers.set(kinds[i],{buffer:buffers[i],start:fade/sr,end:len/sr,generated:true});
  });
- setNoiseColour(true);const t=ctx.currentTime+.02;noiseVoices.forEach(v=>v.source.start(t,fade/sr));
+}
+function loopRecording(raw,kind,c){
+ const sr=raw.sampleRate,N=raw.length;
+ // Crossfade decoded audio, not compressed-frame boundaries. The tail/head
+ // overlap becomes the start of a continuous periodic waveform.
+ const trim=Math.min(Math.round(sr*.025),Math.floor(N/40));
+ const len=N-2*trim,fade=Math.max(2,Math.min(Math.floor(len/4),Math.round(sr*(kind==='fan'?.9:kind==='ocean'?3:1.8))));
+ if(len<fade*3||len<100)throw Error('Recording too short');
+ const out=c.createBuffer(raw.numberOfChannels,len-fade,sr);
+ let energy=0,max=0;
+ for(let ch=0;ch<raw.numberOfChannels;ch++){
+  const src=raw.getChannelData(ch),dst=out.getChannelData(ch);
+  for(let i=0;i<dst.length;i++){
+   if(i<fade){
+    const x=i/(fade-1),a=Math.cos(x*Math.PI/2),b=Math.sin(x*Math.PI/2);
+    dst[i]=src[trim+len-fade+i]*a+src[trim+i]*b;
+   }else dst[i]=src[trim+i];
+  }
+  let mean=0;for(const v of dst)mean+=v;mean/=dst.length;
+  for(let i=0;i<dst.length;i++){dst[i]-=mean;max=Math.max(max,Math.abs(dst[i]));}
+  energy+=noiseMetric(dst,sr)**2;
+ }
+ const rms=Math.sqrt(energy/raw.numberOfChannels);
+ const gain=Math.min(noiseTarget/Math.max(.000001,rms),.96/Math.max(.000001,max));
+ for(let ch=0;ch<out.numberOfChannels;ch++){const a=out.getChannelData(ch);for(let i=0;i<a.length;i++)a[i]*=gain;}
+ return {buffer:out,start:0,end:out.duration,generated:false};
+}
+async function loadBackground(kind){
+ if(backgroundBuffers.has(kind))return backgroundBuffers.get(kind);
+ if(backgroundJobs.has(kind))return backgroundJobs.get(kind);
+ const c=ctx,session=audioSession;
+ const job=(async()=>{
+  const r=await fetch('./background-'+BACKGROUND_FILES[kind]);
+  if(!r.ok)throw Error('Recording unavailable');
+  const raw=await c.decodeAudioData(await r.arrayBuffer());
+  if(c!==ctx||session!==audioSession)throw Error('Audio session changed');
+  const result=loopRecording(raw,kind,c);
+  // Keep generated noise plus only the last two recording buffers. Playing
+  // sources retain their own references while a crossfade completes.
+  for(const key of backgroundBuffers.keys()){
+   if(BACKGROUND_FILES[key]&&key!==backgroundActive&&key!==kind)backgroundBuffers.delete(key);
+  }
+  backgroundBuffers.set(kind,result);return result;
+ })().finally(()=>{if(backgroundJobs.get(kind)===job)backgroundJobs.delete(kind);});
+ backgroundJobs.set(kind,job);return job;
+}
+function playBackground(kind,data){
+ const t=ctx.currentTime+.02,fade=noiseVoices.length?1.2:.35;
+ const source=ctx.createBufferSource(),g=ctx.createGain();
+ source.buffer=data.buffer;source.loop=true;source.loopStart=data.start;source.loopEnd=data.end;
+ g.gain.value=0;source.connect(g);g.connect(data.generated?noiseFilter:noiseGain);
+ // Ramp the actual still-sounding voices down, even on a rapid second change.
+ for(const v of noiseVoices.slice()){
+  rampNode(v.gain,0,t,t+fade);
+  try{v.source.stop(t+fade+.03);}catch{}
+ }
+ const voice={source,gain:g,kind};noiseVoices.push(voice);
+ source.onended=()=>{noiseVoices=noiseVoices.filter(v=>v!==voice);mixCurves.delete(g);source.disconnect();g.disconnect();};
+ source.start(t,data.start);rampNode(g,1,t,t+fade);
+ backgroundActive=kind;backgroundStatus();
+}
+function requestBackground(){
+ if(!running||!noiseGain)return;
+ const kind=$('backgroundSound').value||'pink';
+ if(kind===backgroundRequested)return;
+ backgroundRequested=kind;const token=++backgroundToken,session=audioSession;
+ if(kind===backgroundActive){backgroundStatus();return;}
+ const ready=backgroundBuffers.get(kind);
+ if(ready){playBackground(kind,ready);return;}
+ backgroundStatus('Loading '+BACKGROUND_NAMES[kind]+'…');
+ loadBackground(kind).then(data=>{
+  if(!running||token!==backgroundToken||session!==audioSession)return;
+  playBackground(kind,data);
+ },e=>{
+  if(!running||token!==backgroundToken||session!==audioSession)return;
+  if(!backgroundActive)playBackground('pink',backgroundBuffers.get('pink'));
+  backgroundStatus('Could not load '+BACKGROUND_NAMES[kind]+'. Playing '+BACKGROUND_NAMES[backgroundActive]+'. Select another sound and retry.');
+ });
+}
+function makeNoise(){
+ backgroundBuffers.clear();backgroundJobs.clear();backgroundRequested=null;backgroundActive=null;backgroundToken++;
+ prepareGeneratedNoise();
+ noiseGain=ctx.createGain();noiseGain.gain.value=layerGain('noiseOn','noise',NOISE_TRIM);noiseGain.connect(masterNode);
+ noiseFilter=ctx.createBiquadFilter();noiseFilter.type='lowpass';noiseFilter.frequency.value=4500;noiseFilter.Q.value=.35;noiseFilter.connect(noiseGain);
+ requestBackground();
 }
 function migrateInstrumentSettings(){
  if(!$('chordInstrument').value)$('chordInstrument').value='piano';
@@ -1254,7 +1370,7 @@ async function start(){
     chordKind=$('chordInstrument').value;melodyKind=$('melodyInstrument').value;
     for(const kind of new Set([chordKind,melodyKind]))await ensureInstrument(kind,session);
    }while(chordKind!==$('chordInstrument').value||melodyKind!==$('melodyInstrument').value);
-   activeChordInstrument=chordKind;soundingChordInstrument=chordKind;activeMelodyInstrument=melodyKind;selectedMode=$('melodyMode').value;activeMelodyMode=selectedMode==='arp'?'arp':'improv';autoStarter=selectedMode==='auto'?melodyKind:null;autoPlan=null;autoOverride=null;autoCompanion=null;autoArpState=null;autoPhase='solo';autoLastHandoff=null;failedSelections.clear();arpMotion={dir:0,lock:0};
+   activeChordInstrument=chordKind;soundingChordInstrument=chordKind;activeMelodyInstrument=melodyKind;selectedMode=$('melodyMode').value;activeMelodyMode=selectedMode==='arp'?'arp':'improv';autoStarter=selectedMode==='auto'?melodyKind:null;autoPlan=null;autoOverride=null;autoCompanion=null;autoArpState=null;autoPhase='solo';autoLastHandoff=null;autoFadeStartSerial=0;autoFadeChords=0;mixCurves.clear();failedSelections.clear();arpMotion={dir:0,lock:0};
    if(!masterNode){
      masterNode=ctx.createGain();masterNode.gain.value=1;masterNode.connect(ctx.destination);
      chordBus=ctx.createGain();chordBus.gain.value=layerGain('chordOn','chordLevel',MUSIC_TRIM);chordBus.connect(masterNode);
@@ -1265,7 +1381,7 @@ async function start(){
      violinExtraBus=ctx.createGain();violinExtraBus.gain.value=melodyBus.gain.value*.35;
      violinLeadMix=ctx.createGain();violinLeadMix.gain.value=1;violinLeadMix.connect(violinExtraBus);
      violinCompanionMix=ctx.createGain();violinCompanionMix.gain.value=0;violinCompanionMix.connect(violinExtraBus);
-     createReverb();chordBus.connect(reverbNode);melodyBus.connect(reverbNode);padBus.connect(reverbNode);violinExtraBus.connect(reverbNode);
+     createReverb();chordReverbSend=ctx.createGain();chordReverbSend.gain.value=2;chordBus.connect(chordReverbSend);chordReverbSend.connect(reverbNode);melodyBus.connect(reverbNode);padBus.connect(reverbNode);violinExtraBus.connect(reverbNode);
    }
    // The original 0.7o musical state and generation rules remain unchanged.
    activeTonality=$('tonality').value;running=true;progression=[];progressionIndex=0;
@@ -1276,13 +1392,13 @@ async function start(){
    melodyScaleKey=null;melodyCount=0;clearSequence(false);parallelEpisode=null;improvParallel=null;parallelSerial=0;
    nextChordAt=Infinity;resetMotifMemory(true);makeNoise();
    status('PLAYING','#d8bd82');$('play').textContent='Ⅱ PAUSE SOUNDSCAPE';
-   $('msg').textContent='Beta 0.8e · ensemble mode & mixer';scheduleChords();if(selectedMode==='auto')newAutoSection();showAuto();
+   $('msg').textContent='Beta 0.8f · background sounds & handovers';scheduleChords();if(selectedMode==='auto')newAutoSection();showAuto();
  }catch(e){
    stop();status('AUDIO ERROR','#e18d79');
-   $('msg').textContent='Could not start audio: '+e.message+'. Check all 0.8e files are uploaded, then retry.';
+   $('msg').textContent='Could not start audio: '+e.message+'. Check all 0.8f files are uploaded, then retry.';
  }finally{loading=false;$('play').disabled=false;$('reset').disabled=false;}
 }
-function stop(){running=false;Object.values(timers).forEach(clearTimeout);timers={};for(const v of noiseVoices){try{v.source.stop();}catch{}}noiseVoices=[];noiseSrc=null;noiseGain=null;audioSession++;for(const kind of banks.keys()){if(kind==='piano')STILLPiano.release();else STILLInstruments.release(kind);}banks.clear();pendingBanks.clear();pendingSelections.clear();failedSelections.clear();autoPlan=null;autoOverride=null;autoCompanion=null;autoArpState=null;autoPhase='solo';pianoBank=null;activeChordVoices.clear();activePadVoices.clear();previousGuitarNotes=[];lastGuitarShape=null;clearSequence(false);parallelEpisode=null;improvParallel=null;resetMotifMemory(true);if(ctx){const closing=ctx;ctx=null;masterNode=chordBus=melodyBus=padBus=violinExtraBus=leadMixBus=companionBus=violinLeadMix=violinCompanionMix=reverbNode=reverbWet=null;closing.close().catch(()=>{});}status('PAUSED','#b8a89a');$('play').textContent='▶ RESUME SOUNDSCAPE';$('msg').textContent='Paused';showAuto();}
+function stop(){running=false;Object.values(timers).forEach(clearTimeout);timers={};for(const v of noiseVoices){try{v.source.stop();}catch{}}noiseVoices=[];backgroundBuffers.clear();backgroundJobs.clear();backgroundRequested=null;backgroundActive=null;backgroundToken++;noiseFilter=null;backgroundStatus();noiseSrc=null;noiseGain=null;audioSession++;for(const kind of banks.keys()){if(kind==='piano')STILLPiano.release();else STILLInstruments.release(kind);}banks.clear();pendingBanks.clear();pendingSelections.clear();failedSelections.clear();autoPlan=null;autoOverride=null;autoCompanion=null;autoArpState=null;autoPhase='solo';pianoBank=null;mixCurves.clear();activeChordVoices.clear();activePadVoices.clear();previousGuitarNotes=[];lastGuitarShape=null;clearSequence(false);parallelEpisode=null;improvParallel=null;resetMotifMemory(true);if(ctx){const closing=ctx;ctx=null;masterNode=chordBus=chordReverbSend=melodyBus=padBus=violinExtraBus=leadMixBus=companionBus=violinLeadMix=violinCompanionMix=reverbNode=reverbWet=null;closing.close().catch(()=>{});}status('PAUSED','#b8a89a');$('play').textContent='▶ RESUME SOUNDSCAPE';$('msg').textContent='Paused';showAuto();}
 const checkboxIds=new Set(['chordOn','melodyOn','padOn','noiseOn']);
 function snapshot(){const s={};ids.forEach(k=>s[k]=checkboxIds.has(k)?$(k).checked:$(k).value);return s;}
 function save(){try{localStorage.setItem('still-settings',JSON.stringify(snapshot()));localStorage.setItem('still-preset',activePreset);if(activePreset==='custom')localStorage.setItem('still-custom',JSON.stringify(snapshot()));}catch{}}
@@ -1303,6 +1419,10 @@ function loadSettings(raw){
  if(s.padOn===undefined)s.padOn=false;
  if(s.padLevel===undefined)s.padLevel=50;
  if(s.melodyMode===undefined)s.melodyMode='improv';
+ if(!BACKGROUND_NAMES[s.backgroundSound]){
+  const colour=Number(s.noiseColour??50);
+  s.backgroundSound=colour<25?'white':colour>75?'brown':'pink';
+ }
  ids.forEach(k=>{if(s[k]!==undefined){if(checkboxIds.has(k))$(k).checked=s[k]===true||s[k]==='true';else $(k).value=s[k];}});
  migrateInstrumentSettings();
 }
@@ -1395,7 +1515,7 @@ function deleteNamedPreset(){
  $('presetDialog').close();renderSavedPresets();showPresetSelection();save();
 }
 function applyPreset(name){
- const common={chordOn:true,melodyOn:true,padOn:false,noiseOn:true,padLevel:50,melodyMode:'improv',chordInstrument:'piano',melodyInstrument:'piano',tonality:'major',noiseColour:50};
+ const common={chordOn:true,melodyOn:true,padOn:false,noiseOn:true,padLevel:50,melodyMode:'improv',chordInstrument:'piano',melodyInstrument:'piano',tonality:'major',backgroundSound:'pink'};
  const presets={
   allnoise:{...common,scaleMode:'full',density:0,chordOn:false,melodyOn:false,chordLevel:100,melodyLevel:55,noise:32},
   nonoise:{...common,scaleMode:'full',density:12,chordLevel:100,melodyLevel:55,noiseOn:false,noise:6},
@@ -1428,9 +1548,7 @@ function update(){
  $('noiseV').textContent=val('noise')+'%';
  $('padV').textContent=val('padLevel')+'%';
  for(const name of ['chord','melody','pad','noise']){const on=$(name+'On').checked;$(name+'OnText').textContent=on?'ON':'OFF';$(name+'Layer').classList.toggle('muted-layer',!on);}
- const colour=val('noiseColour');
- $('noiseColourV').textContent=colour===0?'White':colour===50?'Pink':colour===100?'Brown':colour<50?'White / Pink':'Pink / Brown';
- if(noiseVoices.length)setNoiseColour();
+ requestBackground();
  setMixGain(chordBus,layerGain('chordOn','chordLevel',MUSIC_TRIM),'chordOn',lastToggleState.chordOn);
  setMixGain(melodyBus,layerGain('melodyOn','melodyLevel',MUSIC_TRIM),'melodyOn',lastToggleState.melodyOn);
  setMixGain(violinExtraBus,layerGain('melodyOn','melodyLevel',MUSIC_TRIM)*.35,'melodyOn',lastToggleState.melodyOn);

@@ -1,0 +1,24 @@
+STILL — Background recording credits (all four recordings are CC0)
+
+Rain — Light rain recordings mixed settings-04, Phil (Signature Sounds).
+Source: https://signaturesounds.org/store/p/light-rain-sound-effects-free-download-cc0-wav-sample-pack-
+Licence: CC0 (Creative Commons Zero): https://creativecommons.org/publicdomain/zero/1.0/
+
+River — WATRFlow_Mountain stream gurgling and splashing_CS_USC,
+USC Cinema / Sunset Editorial Collection, digitized collection provided by Craig Smith of USC.
+Source: https://archive.org/details/SSE_Library_WATER
+Licence: CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+
+Ocean — WATRSurf_Medium surf on a flat beach_CS_USC,
+USC Cinema / Sunset Editorial Collection, digitized collection provided by Craig Smith of USC.
+Source: https://archive.org/details/SSE_Library_WATER
+Licence: CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+
+Electric fan — Electric fan #2 (ID 0079), Joseph Sardin, BigSoundBank.
+Source: https://bigsoundbank.com/electric-fan-2-s0079.html
+Licence: CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+
+Recordings have been trimmed, DC/high-pass corrected, gain-normalised and compressed;
+STILL creates the loop overlap and playback calibration from the decoded audio.
+The separate Sample Focus recording is intentionally NOT included.
+Attribution is provided voluntarily. Thank you to the recording creators and archivists.
