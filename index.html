@@ -4,7 +4,7 @@
 :root{color-scheme:dark;--bg:#171716;--panel:rgba(47,43,39,.66);--line:#423c35;--cream:#ead8c4;--muted:#b7a795;--accent:#dfbd99}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:radial-gradient(ellipse at 50% 0,#2b251f 0%,#1b1917 34rem,#171716 70rem);color:var(--cream);font-family:system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh;padding:20px 16px calc(155px + env(safe-area-inset-bottom))}
 main{max-width:600px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:6px 2px 22px}.brand{font-size:40px;font-weight:220;letter-spacing:10px}.subtitle{font-size:10px;letter-spacing:2px;color:var(--muted);margin-top:2px}#presetName{max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#status{font-size:11px;color:#d7b77f;text-align:right;white-space:nowrap}
-.panel{border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:17px;margin:12px 0;box-shadow:0 5px 20px #0b090711}.head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}.head h2{font-size:18px;font-weight:550;letter-spacing:.2px;margin:0}.label{font-size:12px;color:var(--muted)}.value{font-size:13px;color:var(--accent);font-variant-numeric:tabular-nums}.field{margin:13px 0 0}.field:first-child{margin-top:0}.fieldHeading{display:flex;justify-content:space-between;align-items:center;margin:0 0 7px;gap:8px}.layer-controls{transition:opacity .2s}.muted-layer .layer-controls{opacity:.5}.scale{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-top:3px}
+.padSubsection{border-top:1px solid var(--line);padding-top:16px;margin-top:18px}.padSubsection .head h3{margin:0;font-weight:550;font-size:16px}.advancedSettings summary{cursor:pointer;font-size:14px;color:var(--muted);font-weight:500}.advancedSettings summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:3px}.advancedSettings[open] .globalOptions{margin-bottom:0}.panel{border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:17px;margin:12px 0;box-shadow:0 5px 20px #0b090711}.head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}.head h2{font-size:18px;font-weight:550;letter-spacing:.2px;margin:0}.label{font-size:12px;color:var(--muted)}.value{font-size:13px;color:var(--accent);font-variant-numeric:tabular-nums}.field{margin:13px 0 0}.field:first-child{margin-top:0}.fieldHeading{display:flex;justify-content:space-between;align-items:center;margin:0 0 7px;gap:8px}.layer-controls{transition:opacity .2s}.muted-layer .layer-controls{opacity:.5}.scale{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-top:3px}
 input[type=range]{display:block;width:100%;height:27px;margin:0;accent-color:var(--accent);cursor:pointer}.switch{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--muted);font-size:11px;white-space:nowrap}.switch span{min-width:21px}.switch input{appearance:none;width:44px;height:26px;flex:none;margin:0;border-radius:20px;border:1px solid #625c54;background:#383431;position:relative;cursor:pointer}.switch input:before{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#bba995;transition:transform .18s,background .18s}.switch input:checked{background:#516a57;border-color:#74917e}.switch input:checked:before{transform:translateX(18px);background:#f0e4d5}.switch input:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 select,input[type=text]{background:#24211e;color:var(--cream);border:1px solid #655749;border-radius:10px;padding:11px 10px;width:100%;font:inherit;font-size:15px;min-height:44px}button{font:inherit;cursor:pointer}button:disabled{opacity:.44;cursor:default}.globalOptions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.globalOptions .label{display:block;margin:0 0 6px 2px}.presetRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.smallbtn{border:1px solid #5c5146;background:#292522;color:var(--cream);border-radius:10px;padding:11px 10px;font-size:13px;min-height:43px;text-align:center}.smallbtn.active{border-color:var(--accent);background:#403329;color:var(--accent)}.smallbtn:hover:not(:disabled){border-color:var(--accent)}.savedHead{margin-top:17px;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.savedList{display:grid;grid-template-columns:1fr;gap:7px}.savedRow{display:flex;gap:7px;min-width:0}.savedRow .loadSaved{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis}.savedRow .editSaved{flex:none;color:var(--muted);font-size:12px}.savebtn{padding:7px 11px;min-height:34px;color:var(--accent);font-size:12px}.emptyPresets{font-size:12px;color:var(--muted);padding:5px 1px}.autoState{font-size:12px;line-height:1.5;color:var(--accent);margin:10px 0 0;background:#211e1baa;border-radius:8px;padding:10px;display:none}
 .transport{position:fixed;bottom:0;left:0;right:0;background:#1c1917f5;backdrop-filter:blur(14px);border-top:1px solid #423a32;padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:10}.transportInner{max-width:600px;margin:auto}.buttons{display:flex;gap:9px;align-items:center}.btn{flex:1;min-height:49px;border:1px solid var(--accent);background:var(--accent);color:#211b14;border-radius:26px;padding:13px 10px;font-weight:650;letter-spacing:.8px;font-size:13px}.btn.secondary{flex:0;background:transparent;color:var(--accent);border-color:#665746;padding:13px 16px}.msg{font-size:11px;color:var(--muted);min-height:17px;line-height:1.45;text-align:center;margin:6px 0 0;max-height:47px;overflow-y:auto}.installTip{color:var(--muted);font-size:12px;text-align:center;display:none;margin:14px 0}.foot{font-size:10px;letter-spacing:2px;text-align:center;color:#9e8c7c;margin-top:18px}
@@ -16,22 +16,22 @@ dialog{color:var(--cream);background:#2a2520;border:1px solid #76624e;border-rad
 <div class="presetRow"><button class="smallbtn" data-preset="sleep">Sleep</button><button class="smallbtn" data-preset="allnoise">All noise</button><button class="smallbtn" data-preset="nonoise">No noise</button><button class="smallbtn" data-preset="custom">Custom mix</button></div>
 <div class="savedHead"><span class="label">My presets</span><button class="smallbtn savebtn" id="savePreset">+ Save mix</button></div><div id="savedPresetList" class="savedList"></div>
 </section>
-<div class="globalOptions"><div><label class="label" for="tonality">Tonality</label><select id="tonality"><option value="major">C major</option><option value="minor">A minor</option></select></div><div><label class="label" for="scaleMode">Scale</label><select id="scaleMode"><option value="full">Diatonic</option><option value="penta">Pentatonic</option></select></div></div>
-<section class="panel" id="chordLayer"><div class="head"><h2>Chords</h2><label class="switch"><input type="checkbox" id="chordOn" checked aria-label="Chords enabled"><span id="chordOnText">ON</span></label></div>
-<div class="layer-controls"><div class="field"><div class="fieldHeading"><label class="label" for="chordLevel">Volume</label><span id="chordV" class="value">100%</span></div><input id="chordLevel" type="range" min="0" max="100" value="100"></div>
-<div class="field"><label class="label fieldHeading" for="chordInstrument">Instrument</label><select id="chordInstrument"><option value="piano">Salamander piano</option><option value="strings">String ensemble</option><option value="harp">Harp</option><option value="steel">Steel-string guitar</option><option value="nylon">Nylon-string guitar</option></select></div></div></section>
 <section class="panel" id="melodyLayer"><div class="head"><h2>Melody</h2><label class="switch"><input type="checkbox" id="melodyOn" checked aria-label="Melody enabled"><span id="melodyOnText">ON</span></label></div>
 <div class="layer-controls"><div class="field"><div class="fieldHeading"><label class="label" for="melodyLevel">Volume</label><span id="melodyV" class="value">55%</span></div><input id="melodyLevel" type="range" min="0" max="100" value="55"></div>
 <div class="field"><label class="label fieldHeading" for="melodyInstrument">Instrument</label><select id="melodyInstrument"><option value="piano">Salamander piano</option><option value="violin">Solo violin</option><option value="harp">Harp</option><option value="steel">Steel-string guitar</option><option value="nylon">Nylon-string guitar</option></select></div>
 <div class="field"><label class="label fieldHeading" for="melodyMode">Mode</label><select id="melodyMode"><option value="improv">Improvised</option><option value="arp">Arpeggiated</option><option value="auto">Automatic</option></select><div id="autoNow" class="autoState" aria-live="polite"></div></div>
 <div class="field"><div class="fieldHeading"><label class="label" for="density">Note density</label><span id="densityVal" class="value">12%</span></div><input id="density" type="range" min="0" max="100" value="12"><div class="scale"><span>Long notes</span><span>Short notes</span></div></div></div></section>
-<section class="panel" id="padLayer"><div class="head"><h2>Synth pad</h2><label class="switch"><input type="checkbox" id="padOn" aria-label="Synth pad enabled"><span id="padOnText">OFF</span></label></div>
-<div class="layer-controls"><div class="field"><div class="fieldHeading"><label class="label" for="padLevel">Volume</label><span id="padV" class="value">50%</span></div><input id="padLevel" type="range" min="0" max="100" value="50"></div></div></section>
-<section class="panel" id="noiseLayer"><div class="head"><h2>Noise</h2><label class="switch"><input type="checkbox" id="noiseOn" checked aria-label="Noise enabled"><span id="noiseOnText">ON</span></label></div>
+<section class="panel" aria-label="Chords and synth pad"><div id="chordLayer"><div class="head"><h2>Chords</h2><label class="switch"><input type="checkbox" id="chordOn" checked aria-label="Chords enabled"><span id="chordOnText">ON</span></label></div>
+<div class="layer-controls"><div class="field"><div class="fieldHeading"><label class="label" for="chordLevel">Volume</label><span id="chordV" class="value">100%</span></div><input id="chordLevel" type="range" min="0" max="100" value="100"></div>
+<div class="field"><label class="label fieldHeading" for="chordInstrument">Instrument</label><select id="chordInstrument"><option value="piano">Salamander piano</option><option value="strings">String ensemble</option><option value="harp">Harp</option><option value="steel">Steel-string guitar</option><option value="nylon">Nylon-string guitar</option></select></div></div></div>
+<div class="padSubsection" id="padLayer"><div class="head"><h3>Synth pad</h3><label class="switch"><input type="checkbox" id="padOn" aria-label="Synth pad enabled"><span id="padOnText">OFF</span></label></div>
+<div class="layer-controls"><div class="field"><div class="fieldHeading"><label class="label" for="padLevel">Volume</label><span id="padV" class="value">50%</span></div><input id="padLevel" type="range" min="0" max="100" value="50"></div></div></div></section>
+<section class="panel" id="noiseLayer"><div class="head"><h2>Background sound</h2><label class="switch"><input type="checkbox" id="noiseOn" checked aria-label="Background sound enabled"><span id="noiseOnText">ON</span></label></div>
 <div class="layer-controls"><div class="field"><div class="fieldHeading"><label class="label" for="noise">Volume</label><span id="noiseV" class="value">6%</span></div><input id="noise" type="range" min="0" max="100" value="6"></div>
-<div class="field"><label class="label fieldHeading" for="backgroundSound">Background sound</label><select id="backgroundSound"><optgroup label="Generated noise"><option value="white">White noise</option><option value="pink" selected>Pink noise</option><option value="brown">Brown noise</option></optgroup><optgroup label="Recordings"><option value="rain">Rain</option><option value="river">River</option><option value="ocean">Ocean waves</option><option value="fan">Electric fan</option></optgroup></select><div id="backgroundStatus" class="msg" aria-live="polite" style="display:none"></div></div></div></section>
-<div class="installTip" id="installTip">To install: open your browser menu → Add to Home screen.</div><div class="foot">STILL · BETA 0.8f</div></main>
-<div class="transport"><div class="transportInner"><div class="buttons"><button id="play" class="btn">▶ BEGIN SOUNDSCAPE</button><button id="reset" class="btn secondary">RESET</button></div><div id="msg" class="msg" role="status">Beta 0.8f · background sounds &amp; handovers</div></div></div>
+<div class="field"><label class="label fieldHeading" for="backgroundSound">Sound</label><select id="backgroundSound"><optgroup label="Generated noise"><option value="white">White noise</option><option value="pink" selected>Pink noise</option><option value="brown">Brown noise</option></optgroup><optgroup label="Recordings"><option value="rain">Rain</option><option value="river">River</option><option value="ocean">Ocean waves</option><option value="fan">Electric fan</option></optgroup></select><div id="backgroundStatus" class="msg" aria-live="polite" style="display:none"></div></div></div></section>
+<details class="panel advancedSettings" id="advancedSettings"><summary>Advanced musical settings</summary><div class="globalOptions"><div><label class="label" for="tonality">Tonality</label><select id="tonality"><option value="major">C major</option><option value="minor">A minor</option></select></div><div><label class="label" for="scaleMode">Scale</label><select id="scaleMode"><option value="full">Diatonic</option><option value="penta">Pentatonic</option></select></div></div></details>
+<div class="installTip" id="installTip">To install: open your browser menu → Add to Home screen.</div><div class="foot">STILL · BETA 0.8g</div></main>
+<div class="transport"><div class="transportInner"><div class="buttons"><button id="play" class="btn">▶ BEGIN SOUNDSCAPE</button><button id="reset" class="btn secondary">RESET</button></div><div id="msg" class="msg" role="status">Beta 0.8g · melody handovers &amp; mixer</div></div></div>
 <dialog id="presetDialog" aria-labelledby="presetDialogTitle"><h2 id="presetDialogTitle">Save preset</h2><label class="label" for="presetInput">Preset name</label><input id="presetInput" type="text" maxlength="32" autocomplete="off" placeholder="e.g. Quiet guitar"><div id="presetError" role="status"></div><div class="dialogActions"><button id="presetCommit" class="smallbtn active">Save</button><button id="presetCancel" class="smallbtn">Cancel</button><button id="presetOverwrite" class="smallbtn">Overwrite mix</button><button id="presetDelete" class="smallbtn danger">Delete</button></div></dialog>
 <script src="instruments.js"></script>
 <script src="piano.js"></script>
@@ -44,7 +44,7 @@ let activeChordInstrument='piano',activeMelodyInstrument='piano',activeMelodyMod
 let chordStartedAt=0,chordSerial=0,arpChordSerial=-1,arpLast=null;
 let arpMotion={dir:0,lock:0},soundingChordInstrument='piano';
 let leadMixBus=null,companionBus=null,violinLeadMix=null,violinCompanionMix=null;
-let autoCompanion=null,autoPhase='solo',autoArpState=null,autoLastHandoff=null;
+let autoCompanion=null,autoPhase='solo',autoArpState=null,autoLastHandoff=null,lastLeadRendered=null;
 let previousGuitarNotes=[],lastGuitarShape=null;
 const AUTO_ARP_MIX=.50;
 let autoPulse=1,autoFadeStartSerial=0,autoFadeChords=0;
@@ -52,7 +52,7 @@ const mixCurves=new Map();
 let selectedMode='improv',autoStarter=null,autoPlan=null,autoEndSerial=0,autoOverride=null;
 const AUTO_INSTRUMENTS=['piano','violin','harp','steel','nylon'];
 const instruments={piano:'Salamander piano',synth:'Soft synth pad',...STILLInstruments.names};
-const playingMessage='Beta 0.8f · background sounds & handovers';
+const playingMessage='Beta 0.8g · melody handovers & mixer';
 const ids=['tonality','scaleMode','density','chordInstrument','melodyInstrument','chordLevel','melodyLevel','noise','backgroundSound','padLevel','chordOn','melodyOn','padOn','noiseOn','melodyMode'];
 const MUSIC_TRIM=.82,NOISE_TRIM=.055,SAMPLE_MELODY_TRIM=1.5,SAMPLE_CHORD_TRIM=1.25;
 const CHORD_HOLD_MIN=8,CHORD_HOLD_MAX=19;
@@ -268,7 +268,7 @@ function createChordVoice(pitch,t,kind,bus=chordBus,voicingGain=1){
  routeWithReverb(out,bus);
  const plucked=kind==='piano'||kind==='harp'||guitar(kind);
  const attack=plucked?.035:CHORD_ATTACK;
- const basePeak=(plucked?CHORD_PEAK*.82:CHORD_PEAK)*(kind==='synth'?.5:kind==='strings'?.25:guitar(kind)?1.32:kind==='harp'?1.20:1);
+ const basePeak=(plucked?CHORD_PEAK*.82:CHORD_PEAK)*(kind==='synth'?.5:kind==='strings'?.0875:guitar(kind)?1.32:kind==='harp'?1.20:1);
  const peak=basePeak*voicingGain;
  trim.gain.value=kind==='synth'?1:SAMPLE_CHORD_TRIM;
  filter.type='lowpass';filter.Q.value=.35;
@@ -966,7 +966,7 @@ function showAuto(){
  el.style.display=auto?'block':'none';
  const line=running?'Improvising: '+instruments[activeMelodyInstrument]:'Starts with '+instruments[$('melodyInstrument').value]+' · Improvised';
  const phase=autoPhase==='crossfade'?' · Handover':autoPhase==='fadeout'?' · Fading out':'';
- const display=auto?line+(running&&autoCompanion?' · Arpeggiating: '+instruments[autoCompanion]+phase:''):'';
+ const display=auto?line+(running&&autoCompanion?(autoPhase==='crossfade'?' · Doubling: ':' · Arpeggiating: ')+instruments[autoCompanion]+phase:''):'';
  if(el.textContent!==display)el.textContent=display;
 }
 function mixValue(node,t){
@@ -1014,6 +1014,23 @@ function alignedAutoHold(hold){
  const pulses=Math.max(Math.ceil(CHORD_HOLD_MIN/autoPulse),Math.min(Math.floor(CHORD_HOLD_MAX/autoPulse),Math.round(hold/autoPulse)));
  return pulses*autoPulse;
 }
+const MELODY_SAMPLE_RANGE={piano:[44,103],violin:[64,96],harp:[45,101],steel:[45,84],nylon:[45,84]};
+function mirrorOctave(kind,voices){
+ const [lo,hi]=MELODY_SAMPLE_RANGE[kind],transpose=guitar(kind)?-12:0;
+ return [0,-12,12,-24,24].find(offset=>voices.every(v=>v.pitch+transpose+offset>=lo&&v.pitch+transpose+offset<=hi))??0;
+}
+function mirrorLeadEvent(event,from=-Infinity){
+ if(!event||autoPhase!=='crossfade'||!autoCompanion||event.kind!==activeMelodyInstrument)return;
+ const kind=autoCompanion,offset=mirrorOctave(kind,event.voices);
+ const layer=kind==='piano'?pianoLayer():kind==='steel'?guitarLayer():null;
+ for(const v of event.voices){
+  const onset=Math.max(v.onset,from),duration=v.onset+v.duration-onset;
+  // At the opening chord boundary, rejoin a currently held note only for
+  // its remaining sounding time. Subsequent onsets are exact duplicates.
+  if(duration<.04)continue;
+  melodyTone(kind,v.pitch+offset,onset,duration,v.level,layer,'companion');
+ }
+}
 function configureAutomaticChord(t,hold){
  if(selectedMode!=='auto')return hold;
  if(autoPhase==='solo'&&!autoOverride&&chordSerial>=autoEndSerial&&autoPlan&&!protectedPassage()){
@@ -1023,9 +1040,10 @@ function configureAutomaticChord(t,hold){
    autoPhase='crossfade';autoCompanion=p.kind;autoPlan=null;autoEndSerial=chordSerial+1;
    autoArpState={last:lastPitch,serial:-1,motion:{dir:0,lock:0}};
    hold=alignedAutoHold(hold);nextChordAt=t+hold;
-   // The outgoing lead and incoming arpeggio share a single chord-length ramp.
+   // Incoming instrument doubles the original improviser for this chord.
+   // The companion scheduler waits silently until the actual role exchange.
    rampEnsemble(.5,1,t,nextChordAt);clearTimeout(timers.chords);
-   scheduleCompanion(t);showAuto();
+   mirrorLeadEvent(lastLeadRendered,t);scheduleCompanion(nextChordAt);showAuto();
    return hold;
   }
   autoPrefetch();
@@ -1068,6 +1086,7 @@ function scheduleCompanion(target){
  timers.companion=setTimeout(()=>{
   if(!running||selectedMode!=='auto'||autoArpState!==state)return;
   let nominal=Math.max(target,ctx.currentTime+.015);
+  if(autoPhase==='crossfade'&&nominal<nextChordAt-.0001){scheduleCompanion(nextChordAt);return;}
   // Absolute pulse targets keep each fade aligned to an actual chord.
   if(nominal>=nextChordAt-.0001){
    // Timing may be late if the browser suspended timers; never schedule in the past.
@@ -1134,11 +1153,17 @@ function scheduleMelody(delay=0,target=null){
    const duration=note.duration;
    const harmonised=note.parallelPitch!==undefined;
    const layer=kind==='piano'?pianoLayer():kind==='steel'?guitarLayer():null;
-   melodyTone(kind,note.pitch,onset,duration,note.level*(harmonised?HARMONISED_LEAD_LEVEL:1),layer);
+   const voices=[{pitch:note.pitch,onset,duration,level:note.level*(harmonised?HARMONISED_LEAD_LEVEL:1)}];
+   melodyTone(kind,voices[0].pitch,onset,duration,voices[0].level,layer);
    if(harmonised){
      const stagger=Math.random()<.60?.03+Math.random()*.05:0;
-     melodyTone(kind,note.parallelPitch,onset+stagger,duration,note.level*PARALLEL_LEVEL,layer);
+     const voice={pitch:note.parallelPitch,onset:onset+stagger,duration,level:note.level*PARALLEL_LEVEL};
+     voices.push(voice);melodyTone(kind,voice.pitch,voice.onset,duration,voice.level,layer);
    }
+   // Store the rendered event, not a second melody history. No extra calls
+   // to the musical generator or to rememberMelodyPitch.
+   lastLeadRendered={kind,voices};
+   if(!arp)mirrorLeadEvent(lastLeadRendered);
    if(arp)scheduleMelody(0,nominal+duration);
    else scheduleMelody(Math.max(0,onset-ctx.currentTime+duration-.03));
  },(target===null?Math.max(0,delay):Math.max(0,target-ctx.currentTime-.045))*1000);
@@ -1152,6 +1177,7 @@ function scheduleChords(t=ctx.currentTime+.05){
 }
 const BACKGROUND_NAMES={white:'White noise',pink:'Pink noise',brown:'Brown noise',rain:'Rain',river:'River',ocean:'Ocean waves',fan:'Electric fan'};
 const BACKGROUND_FILES={rain:'rain.mp3',river:'river.mp3',ocean:'ocean.mp3',fan:'fan.mp3'};
+const BACKGROUND_GAIN={white:1,pink:1,brown:2,rain:2,river:1,ocean:1.25,fan:2};
 const backgroundBuffers=new Map(),backgroundJobs=new Map();
 let backgroundRequested=null,backgroundActive=null,backgroundToken=0,noiseFilter=null,noiseTarget=.04;
 function backgroundStatus(msg=''){
@@ -1245,7 +1271,7 @@ function playBackground(kind,data){
  }
  const voice={source,gain:g,kind};noiseVoices.push(voice);
  source.onended=()=>{noiseVoices=noiseVoices.filter(v=>v!==voice);mixCurves.delete(g);source.disconnect();g.disconnect();};
- source.start(t,data.start);rampNode(g,1,t,t+fade);
+ source.start(t,data.start);rampNode(g,BACKGROUND_GAIN[kind]??1,t,t+fade);
  backgroundActive=kind;backgroundStatus();
 }
 function requestBackground(){
@@ -1370,7 +1396,7 @@ async function start(){
     chordKind=$('chordInstrument').value;melodyKind=$('melodyInstrument').value;
     for(const kind of new Set([chordKind,melodyKind]))await ensureInstrument(kind,session);
    }while(chordKind!==$('chordInstrument').value||melodyKind!==$('melodyInstrument').value);
-   activeChordInstrument=chordKind;soundingChordInstrument=chordKind;activeMelodyInstrument=melodyKind;selectedMode=$('melodyMode').value;activeMelodyMode=selectedMode==='arp'?'arp':'improv';autoStarter=selectedMode==='auto'?melodyKind:null;autoPlan=null;autoOverride=null;autoCompanion=null;autoArpState=null;autoPhase='solo';autoLastHandoff=null;autoFadeStartSerial=0;autoFadeChords=0;mixCurves.clear();failedSelections.clear();arpMotion={dir:0,lock:0};
+   activeChordInstrument=chordKind;soundingChordInstrument=chordKind;activeMelodyInstrument=melodyKind;selectedMode=$('melodyMode').value;activeMelodyMode=selectedMode==='arp'?'arp':'improv';autoStarter=selectedMode==='auto'?melodyKind:null;autoPlan=null;autoOverride=null;autoCompanion=null;autoArpState=null;autoPhase='solo';autoLastHandoff=null;lastLeadRendered=null;autoFadeStartSerial=0;autoFadeChords=0;mixCurves.clear();failedSelections.clear();arpMotion={dir:0,lock:0};
    if(!masterNode){
      masterNode=ctx.createGain();masterNode.gain.value=1;masterNode.connect(ctx.destination);
      chordBus=ctx.createGain();chordBus.gain.value=layerGain('chordOn','chordLevel',MUSIC_TRIM);chordBus.connect(masterNode);
@@ -1392,13 +1418,13 @@ async function start(){
    melodyScaleKey=null;melodyCount=0;clearSequence(false);parallelEpisode=null;improvParallel=null;parallelSerial=0;
    nextChordAt=Infinity;resetMotifMemory(true);makeNoise();
    status('PLAYING','#d8bd82');$('play').textContent='Ⅱ PAUSE SOUNDSCAPE';
-   $('msg').textContent='Beta 0.8f · background sounds & handovers';scheduleChords();if(selectedMode==='auto')newAutoSection();showAuto();
+   $('msg').textContent='Beta 0.8g · melody handovers & mixer';scheduleChords();if(selectedMode==='auto')newAutoSection();showAuto();
  }catch(e){
    stop();status('AUDIO ERROR','#e18d79');
-   $('msg').textContent='Could not start audio: '+e.message+'. Check all 0.8f files are uploaded, then retry.';
+   $('msg').textContent='Could not start audio: '+e.message+'. Check all 0.8g files are uploaded, then retry.';
  }finally{loading=false;$('play').disabled=false;$('reset').disabled=false;}
 }
-function stop(){running=false;Object.values(timers).forEach(clearTimeout);timers={};for(const v of noiseVoices){try{v.source.stop();}catch{}}noiseVoices=[];backgroundBuffers.clear();backgroundJobs.clear();backgroundRequested=null;backgroundActive=null;backgroundToken++;noiseFilter=null;backgroundStatus();noiseSrc=null;noiseGain=null;audioSession++;for(const kind of banks.keys()){if(kind==='piano')STILLPiano.release();else STILLInstruments.release(kind);}banks.clear();pendingBanks.clear();pendingSelections.clear();failedSelections.clear();autoPlan=null;autoOverride=null;autoCompanion=null;autoArpState=null;autoPhase='solo';pianoBank=null;mixCurves.clear();activeChordVoices.clear();activePadVoices.clear();previousGuitarNotes=[];lastGuitarShape=null;clearSequence(false);parallelEpisode=null;improvParallel=null;resetMotifMemory(true);if(ctx){const closing=ctx;ctx=null;masterNode=chordBus=chordReverbSend=melodyBus=padBus=violinExtraBus=leadMixBus=companionBus=violinLeadMix=violinCompanionMix=reverbNode=reverbWet=null;closing.close().catch(()=>{});}status('PAUSED','#b8a89a');$('play').textContent='▶ RESUME SOUNDSCAPE';$('msg').textContent='Paused';showAuto();}
+function stop(){running=false;Object.values(timers).forEach(clearTimeout);timers={};for(const v of noiseVoices){try{v.source.stop();}catch{}}noiseVoices=[];backgroundBuffers.clear();backgroundJobs.clear();backgroundRequested=null;backgroundActive=null;backgroundToken++;noiseFilter=null;backgroundStatus();noiseSrc=null;noiseGain=null;audioSession++;for(const kind of banks.keys()){if(kind==='piano')STILLPiano.release();else STILLInstruments.release(kind);}banks.clear();pendingBanks.clear();pendingSelections.clear();failedSelections.clear();autoPlan=null;autoOverride=null;autoCompanion=null;autoArpState=null;autoPhase='solo';lastLeadRendered=null;pianoBank=null;mixCurves.clear();activeChordVoices.clear();activePadVoices.clear();previousGuitarNotes=[];lastGuitarShape=null;clearSequence(false);parallelEpisode=null;improvParallel=null;resetMotifMemory(true);if(ctx){const closing=ctx;ctx=null;masterNode=chordBus=chordReverbSend=melodyBus=padBus=violinExtraBus=leadMixBus=companionBus=violinLeadMix=violinCompanionMix=reverbNode=reverbWet=null;closing.close().catch(()=>{});}status('PAUSED','#b8a89a');$('play').textContent='▶ RESUME SOUNDSCAPE';$('msg').textContent='Paused';showAuto();}
 const checkboxIds=new Set(['chordOn','melodyOn','padOn','noiseOn']);
 function snapshot(){const s={};ids.forEach(k=>s[k]=checkboxIds.has(k)?$(k).checked:$(k).value);return s;}
 function save(){try{localStorage.setItem('still-settings',JSON.stringify(snapshot()));localStorage.setItem('still-preset',activePreset);if(activePreset==='custom')localStorage.setItem('still-custom',JSON.stringify(snapshot()));}catch{}}
